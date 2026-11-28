@@ -7,12 +7,17 @@ use App\Models\Competition;
 use Illuminate\Support\Collection;
 
 /**
- * Ordre de passage de tous les combats d'une compétition, tour par tour : d'abord les
- * tours les plus éloignés de la finale dans toutes les catégories, puis les quarts, les
- * demi-finales, les matchs pour la 3e place et enfin toutes les finales. Dans un même
- * tour, les plus âgés passent d'abord (seniors, puis juniors, cadets…), et dans un même
- * groupe d'âge on suit l'ordre des catégories (du plus léger au plus lourd).
- * Les athlètes ont ainsi du repos entre deux combats et les finales clôturent la journée.
+ * Ordre de passage de tous les combats d'une compétition. Dans chaque série, on joue
+ * d'abord les tours les plus éloignés de la finale (premiers tours, puis quarts, demies,
+ * match pour la 3e place) et les finales en dernier : les athlètes ont du repos entre deux
+ * combats. À tour égal, les catégories qui ont le plus de combats passent d'abord, puis
+ * l'ordre des groupes choisi pour la compétition, garçons puis filles, du plus léger au
+ * plus lourd.
+ *
+ * Deux enchaînements (réglage de la compétition) :
+ *  - « tour » : tous les groupes mêlés à chaque tour, toutes les finales à la fin ;
+ *  - « groupe » : groupe par groupe dans l'ordre choisi (ex. tous les Seniors, finales des
+ *    Seniors comprises en fin de série, puis les Juniors…).
  *
  * Avec plusieurs aires de combat, les combats sont répartis à tour de rôle (1, 2, 1, 2…).
  * L'ordre est recalculé à chaque affichage : il suit les tirages en cours.
@@ -26,11 +31,14 @@ class FightOrder
     public static function for(Competition $competition, int $aires = 1): Collection
     {
         $aires = max(1, $aires);
-        // Groupes d'âge du plus âgé au plus jeune (âge minimum décroissant ; sans âge : à la fin),
-        // puis l'ordre des catégories (garçons puis filles, du plus léger au plus lourd).
+        $groupRank = array_flip($competition->groupOrder());
+        $byGroup = ($competition->ordre_mode ?? 'tour') === 'groupe';
+        // Ordre des catégories à tour égal : celles qui ont le plus de combats d'abord, puis
+        // l'ordre des groupes, garçons puis filles, du plus léger au plus lourd.
+        $fightCount = $competition->categories->mapWithKeys(fn ($c) => [$c->id => $c->combats->reject(fn ($f) => $f->exempt)->count()]);
         $categoryRank = $competition->categories->values()
             ->map(fn ($c, $i) => ['id' => $c->id, 'key' => [
-                -($c->age_min ?? $c->age_max ?? -1), $c->groupe, $c->sexe === 'M' ? 0 : ($c->sexe === 'F' ? 1 : 2),
+                -$fightCount[$c->id], $groupRank[$c->groupe] ?? 99, $c->sexe === 'M' ? 0 : ($c->sexe === 'F' ? 1 : 2),
                 $c->poids_max === null ? PHP_FLOAT_MAX : (float) $c->poids_max, $i,
             ]])
             ->sortBy('key')->values()
@@ -50,7 +58,8 @@ class FightOrder
                     'category_id' => $category->id,
                     'distance' => $distance,
                     'stage' => $combat->tour,
-                    'rank' => [-$distance, $categoryRank[$category->id], $combat->position],
+                    // Groupe par groupe : la série du groupe d'abord, puis le tour dans le groupe.
+                    'rank' => [$byGroup ? ($groupRank[$category->groupe] ?? 99) : 0, -$distance, $categoryRank[$category->id], $combat->position],
                 ]);
             }
         }

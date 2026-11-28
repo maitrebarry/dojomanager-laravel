@@ -182,7 +182,28 @@
             <a class="btn btn-sm btn-outline-dark" target="_blank" href="{{ route('admin.competitions.order.pdf', [$competition, 'aires' => $aires]) }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.order_pdf') }}</a>
         @endif
     </div>
-    <div class="card-body py-2 small text-muted">{{ __('messages.competitions.order_help') }}</div>
+    {{-- Réglage de l'ordre : groupes dans l'ordre voulu, et enchaînement tour par tour ou groupe par groupe. --}}
+    @php $groupOrder = $competition->groupOrder(); @endphp
+    @if(count($groupOrder) > 0)
+        <form method="POST" action="{{ route('admin.competitions.order.settings', $competition) }}" class="card-body border-bottom py-2 d-flex flex-wrap align-items-center gap-2 small">
+            @csrf
+            <input type="hidden" name="aires" value="{{ $aires }}">
+            <span class="fw-semibold">{{ __('messages.competitions.order_start_with') }}</span>
+            @foreach($groupOrder as $i => $current)
+                @if($i > 0)<i class="fas fa-chevron-right text-muted"></i>@endif
+                <select name="groupes[]" class="form-select form-select-sm w-auto">
+                    @foreach($groupOrder as $g)<option value="{{ $g }}" @selected($g === $current)>{{ $g }}</option>@endforeach
+                </select>
+            @endforeach
+            <span class="ms-2 fw-semibold">{{ __('messages.competitions.order_mode') }}</span>
+            <select name="mode" class="form-select form-select-sm w-auto">
+                <option value="groupe" @selected($competition->ordre_mode === 'groupe')>{{ __('messages.competitions.order_mode_groupe') }}</option>
+                <option value="tour" @selected($competition->ordre_mode !== 'groupe')>{{ __('messages.competitions.order_mode_tour') }}</option>
+            </select>
+            <button class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i> {{ __('messages.save') }}</button>
+        </form>
+    @endif
+    <div class="card-body py-2 small text-muted">{{ __($competition->ordre_mode === 'groupe' ? 'messages.competitions.order_help_groupe' : 'messages.competitions.order_help') }}</div>
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
             <thead class="table-light">

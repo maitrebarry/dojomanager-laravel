@@ -19,7 +19,7 @@
     // Sans catégorie : soit pas encore pesés, soit pesés mais hors de toute catégorie.
     $toWeigh = ($byCategory[0] ?? collect())->whereNull('poids')->values();
     $unclassified = ($byCategory[0] ?? collect())->whereNotNull('poids')->values();
-    $categories = $competition->categories;
+    $categories = $competition->sortedCategories(); // ordre des groupes choisi pour l'ordre de passage
 @endphp
 
 @section('content')

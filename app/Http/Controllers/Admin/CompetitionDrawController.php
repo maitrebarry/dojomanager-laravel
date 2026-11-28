@@ -532,6 +532,27 @@ class CompetitionDrawController extends Controller
         ])->setPaper('a4', 'portrait')->stream('palmares-' . $competition->id . '.pdf');
     }
 
+    /** Réglage de l'ordre de passage : ordre des groupes et enchaînement (tour par tour / groupe par groupe). */
+    public function orderSettings(Request $request, Competition $competition): RedirectResponse
+    {
+        $this->guardScope($competition);
+        $competition->load('categories');
+        $known = $competition->groupOrder();
+        $data = $request->validate([
+            'groupes' => ['nullable', 'array'],
+            'groupes.*' => ['string', Rule::in($known)],
+            'mode' => ['required', Rule::in(['tour', 'groupe'])],
+        ]);
+        // Un groupe choisi deux fois ne compte qu'une fois ; les oubliés suivent dans l'ordre par défaut.
+        $order = array_values(array_unique(array_merge($data['groupes'] ?? [], $known)));
+        $competition->update(['ordre_groupes' => $order, 'ordre_mode' => $data['mode']]);
+        ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
+            description: 'Ordre de passage : ' . implode(' → ', $order) . ' (' . $data['mode'] . ') — ' . $competition->nom);
+
+        return redirect()->route('admin.competitions.show', [$competition, 'tab' => 'synthese', 'aires' => $request->integer('aires', 1)])
+            ->with('success', __('messages.competitions.order_saved', ['order' => implode(' → ', $order)]));
+    }
+
     /** Ordre de passage de tous les combats (une section par aire de combat si ?aires=n). */
     public function orderPdf(Request $request, Competition $competition)
     {
@@ -558,7 +579,7 @@ class CompetitionDrawController extends Controller
 
         // En fin de document, les catégories sans tableau, pour montrer qu'elles ne sont pas
         // oubliées : athlète seul (vainqueur sans combat) ou tirage pas encore fait.
-        $others = $competition->categories
+        $others = $competition->sortedCategories()
             ->when($request->filled('category'), fn ($c) => $c->where('id', $request->integer('category')))
             ->filter(fn ($c) => !$c->tirage_at && $c->athletes->isNotEmpty())
             ->values();
@@ -590,7 +611,8 @@ class CompetitionDrawController extends Controller
     {
         $competition->load(['categories.combats.athlete1', 'categories.combats.athlete2', 'categories.combats.vainqueurAthlete', 'categories.athletes']);
 
-        $categories = $competition->categories
+        // Dans l'ordre des groupes choisi pour l'ordre de passage (ex. Cadets d'abord).
+        $categories = $competition->sortedCategories()
             ->when($request->filled('category'), fn ($c) => $c->where('id', $request->integer('category')))
             ->filter(fn ($c) => $c->tirage_at && $c->athletes->isNotEmpty())
             ->values();

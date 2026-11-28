@@ -29,6 +29,8 @@ class Competition extends Model
         'repos_s',
         'manches',
         'pesee_cloturee_at',
+        'ordre_groupes',
+        'ordre_mode',
         'federation_id',
         'ligue_id',
         'created_by_user_id',
@@ -37,6 +39,7 @@ class Competition extends Model
     protected $casts = [
         'date_competition' => 'date',
         'pesee_cloturee_at' => 'datetime',
+        'ordre_groupes' => 'array',
     ];
 
     public function combats(): HasMany
@@ -55,6 +58,33 @@ class Competition extends Model
             ->orderByRaw('poids_max IS NULL')
             ->orderBy('poids_max')
             ->orderBy('id');
+    }
+
+    /**
+     * Groupes d'âge dans l'ordre de passage choisi (noms de groupe : « Seniors », « Cadets »…).
+     * Par défaut : du plus âgé au plus jeune. Les groupes ajoutés depuis le réglage suivent.
+     */
+    public function groupOrder(): array
+    {
+        $defaults = $this->categories->sortByDesc(fn ($c) => $c->age_min ?? $c->age_max ?? -1)
+            ->pluck('groupe')->unique()->values()->all();
+        $chosen = array_values(array_intersect($this->ordre_groupes ?? [], $defaults));
+
+        return array_values(array_unique(array_merge($chosen, $defaults)));
+    }
+
+    /**
+     * Catégories rangées selon l'ordre des groupes choisi (ordre de passage), puis garçons
+     * avant filles, du plus léger au plus lourd (« + » en dernier).
+     */
+    public function sortedCategories($categories = null)
+    {
+        $rank = array_flip($this->groupOrder());
+
+        return ($categories ?? $this->categories)->sortBy(fn ($c) => [
+            $rank[$c->groupe] ?? 99, $c->sexe === 'M' ? 0 : ($c->sexe === 'F' ? 1 : 2),
+            $c->poids_max === null ? PHP_FLOAT_MAX : (float) $c->poids_max, $c->id,
+        ])->values();
     }
 
     /** Athlètes de la compétition, hors absents (non pesés à la clôture de la pesée). */
