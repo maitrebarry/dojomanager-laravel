@@ -218,7 +218,8 @@
                     var r = res.d.row;
                     input.value = r[input.dataset.field] || ''; input.dataset.saved = input.value;
                     row.querySelector('.js-category').innerHTML = categoryHtml(r);
-                    if (r.group) { row.dataset.group = r.group; }
+                    // Nouvel âge : le groupe est celui de la nouvelle catégorie (aucun si non classé).
+                    row.dataset.group = r.group || '-';
                     row.dataset.search = (row.children[1].textContent + ' ' + row.children[0].textContent + ' ' + (r.club || '')).toLowerCase();
                     row.classList.remove('weigh-error'); row.classList.add('weigh-saved', 'weigh-keep');
                     row.querySelector('.weigh-state').innerHTML = '<i class="fas fa-check text-success" title="' + labels.saved + '"></i>';
