@@ -28,6 +28,7 @@ class Competition extends Model
         'manche_s',
         'repos_s',
         'manches',
+        'pesee_cloturee_at',
         'federation_id',
         'ligue_id',
         'created_by_user_id',
@@ -35,6 +36,7 @@ class Competition extends Model
 
     protected $casts = [
         'date_competition' => 'date',
+        'pesee_cloturee_at' => 'datetime',
     ];
 
     public function combats(): HasMany
@@ -55,7 +57,20 @@ class Competition extends Model
             ->orderBy('id');
     }
 
+    /** Athlètes de la compétition, hors absents (non pesés à la clôture de la pesée). */
     public function athletes(): HasMany
+    {
+        return $this->hasMany(CompetitionAthlete::class)->where('absent', false);
+    }
+
+    /** Absents : non pesés à la clôture de la pesée, réintégrables. */
+    public function absents(): HasMany
+    {
+        return $this->hasMany(CompetitionAthlete::class)->where('absent', true);
+    }
+
+    /** Tous les inscrits, absents compris (contrôle des doublons). */
+    public function allAthletes(): HasMany
     {
         return $this->hasMany(CompetitionAthlete::class);
     }

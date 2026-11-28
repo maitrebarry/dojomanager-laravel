@@ -79,13 +79,18 @@ class CompetitionAthleteController extends Controller
 
         $disciples = self::disciplesFor($competition, $request->user())->with('salle')
             ->whereIn('id', $data['disciples'] ?? [])->get();
-        $athletes = $competition->athletes()->get();
+        $athletes = $competition->allAthletes()->get();
         $added = 0;
         $linked = 0;
         $already = 0;
         foreach ($disciples as $disciple) {
-            if ($athletes->contains('disciple_id', $disciple->id)) {
-                $already++;
+            if ($existing = $athletes->firstWhere('disciple_id', $disciple->id)) {
+                if ($existing->absent) {
+                    $existing->update(['absent' => false]); // absent à la pesée : réintégré
+                    $added++;
+                } else {
+                    $already++;
+                }
                 continue;
             }
             $same = $athletes->first(fn ($a) => !$a->disciple_id
@@ -115,7 +120,7 @@ class CompetitionAthleteController extends Controller
         // Athlètes des compétitions précédentes : recopiés sans poids (à peser), sauf s'ils
         // sont déjà inscrits ici (même prénom, nom et année de naissance).
         $year = $competition->referenceYear();
-        $current = $competition->athletes()->get()->map(fn ($a) => [
+        $current = $competition->allAthletes()->get()->map(fn ($a) => [
             'key' => \App\Services\Competition\KnownAthletes::nameKey($a->prenom, $a->nom),
             'year' => $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null),
         ]);
@@ -269,15 +274,31 @@ class CompetitionAthleteController extends Controller
         // Déjà inscrit (même prénom et nom, année de naissance compatible) : pas de doublon.
         $key = \App\Services\Competition\KnownAthletes::nameKey($data['prenom'], $data['nom']);
         $birthYear = $date ? (int) substr($date, 0, 4) : ($age ? $year - $age : null);
-        $same = $competition->athletes()->get()->first(fn ($a) => \App\Services\Competition\KnownAthletes::samePerson(
+        $same = $competition->allAthletes()->get()->first(fn ($a) => \App\Services\Competition\KnownAthletes::samePerson(
             ['key' => \App\Services\Competition\KnownAthletes::nameKey($a->prenom, $a->nom), 'year' => $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null)],
             ['key' => $key, 'year' => $birthYear]
         ));
+        $reintegrated = false;
+        if ($same?->absent) {
+            // Absent à la clôture de la pesée qui arrive finalement : réintégré, pesé et rangé.
+            $athlete = $same;
+            $athlete->absent = false;
+            if ($poids !== null) {
+                $athlete->poids = $poids;
+            }
+            foreach (['club' => trim((string) ($data['club'] ?? '')), 'sexe' => $data['sexe'] ?? null] as $field => $value) {
+                if ($value && !$athlete->{$field}) {
+                    $athlete->{$field} = $value;
+                }
+            }
+            $reintegrated = true;
+            $same = null;
+        }
         if ($same) {
             throw ValidationException::withMessages(['nom' => __('messages.competitions.quick_exists', ['name' => $same->fullName()])]);
         }
 
-        $athlete = new CompetitionAthlete([
+        $athlete ??= new CompetitionAthlete([
             'competition_id' => $competition->id,
             'prenom' => trim($data['prenom']),
             'nom' => trim($data['nom']),
@@ -288,7 +309,7 @@ class CompetitionAthleteController extends Controller
             'poids' => $poids,
             'groupe' => $data['groupe'] ?? null,
         ]);
-        $category = $poids !== null ? (new CategoryAssigner($competition))->categoryFor($athlete) : null;
+        $category = $athlete->poids !== null ? (new CategoryAssigner($competition))->categoryFor($athlete) : null;
         if ($category?->tirage_valide) {
             $category = null; // un tirage validé ne reçoit pas d'athlète : reste « non classé »
         }
@@ -312,11 +333,11 @@ class CompetitionAthleteController extends Controller
                 'naissance' => $athlete->date_naissance?->format('d/m/Y') ?? ($athlete->age ? (string) $athlete->age : ''),
                 'sexe' => $athlete->sexe,
                 'club' => $athlete->club,
-                'poids' => $poids !== null ? \App\Models\CompetitionCategory::formatKg($poids) : '',
+                'poids' => $athlete->poids !== null ? \App\Models\CompetitionCategory::formatKg((float) $athlete->poids) : '',
                 'category' => $category ? ($labels[$category->id] ?? '') : null,
                 'group' => $category?->groupKey() ?? $athlete->groupe,
             ],
-            'message' => __('messages.competitions.quick_added', ['name' => $athlete->fullName()]),
+            'message' => __($reintegrated ? 'messages.competitions.quick_reintegrated' : 'messages.competitions.quick_added', ['name' => $athlete->fullName()]),
             'redraw' => $redraw,
         ]);
     }
@@ -392,6 +413,43 @@ class CompetitionAthleteController extends Controller
             ],
             'redraw' => $redraw,
         ]);
+    }
+
+    /** Clôture de la pesée : les athlètes sans poids sont marqués absents (retirés des listes). */
+    public function closeWeighIn(Competition $competition): RedirectResponse
+    {
+        $this->guardScope($competition);
+        $count = $competition->athletes()->whereNull('poids')->update(['absent' => true]);
+        $competition->update(['pesee_cloturee_at' => now()]);
+        ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
+            description: "Pesée clôturée : {$count} absent(s) — {$competition->nom}");
+
+        return redirect()->route('admin.competitions.show', [$competition, 'tab' => 'pesee'])
+            ->with('success', __('messages.competitions.weigh_closed', ['count' => $count]));
+    }
+
+    /** Réouverture de la pesée : les absents reviennent « à peser ». */
+    public function reopenWeighIn(Competition $competition): RedirectResponse
+    {
+        $this->guardScope($competition);
+        $count = $competition->absents()->update(['absent' => false]);
+        $competition->update(['pesee_cloturee_at' => null]);
+        ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
+            description: "Pesée rouverte : {$count} absent(s) réintégré(s) — {$competition->nom}");
+
+        return redirect()->route('admin.competitions.show', [$competition, 'tab' => 'pesee'])
+            ->with('success', __('messages.competitions.weigh_reopened', ['count' => $count]));
+    }
+
+    /** Un absent arrivé en retard : remis dans la liste, à peser. */
+    public function reintegrate(Competition $competition, CompetitionAthlete $athlete): RedirectResponse
+    {
+        $this->guardScope($competition);
+        abort_unless($athlete->competition_id === $competition->id, 404);
+        $athlete->update(['absent' => false]);
+
+        return redirect()->route('admin.competitions.show', [$competition, 'tab' => 'pesee'])
+            ->with('success', __('messages.competitions.quick_reintegrated', ['name' => $athlete->fullName()]));
     }
 
     public function weighIn(Request $request, Competition $competition): RedirectResponse|\Illuminate\Http\JsonResponse
@@ -548,7 +606,7 @@ class CompetitionAthleteController extends Controller
             'rows' => $import['rows'],
             'groupe' => $import['groupe'],
             'groups' => CompetitionController::groups($competition),
-            'existing' => $competition->athletes()->get(['nom', 'prenom', 'poids'])
+            'existing' => $competition->allAthletes()->get(['nom', 'prenom', 'poids'])
                 ->map(fn ($a) => self::identity($a->nom, $a->prenom, $a->poids))->flip()->all(),
             'page_title' => __('messages.competitions.import_preview'),
         ]);
@@ -566,10 +624,11 @@ class CompetitionAthleteController extends Controller
         $groupKey = $request->input('groupe') ?: null;
 
         $assigner = new CategoryAssigner($competition);
-        $existing = $competition->athletes()->get(['nom', 'prenom', 'poids'])
-            ->map(fn ($a) => self::identity($a->nom, $a->prenom, $a->poids))->flip()->all();
+        $known = $competition->allAthletes()->get();
+        $year = $competition->referenceYear();
 
         $added = 0;
+        $updated = 0;
         $skipped = 0;
         $invalid = [];
         foreach ($request->input('rows') as $input) {
@@ -586,13 +645,45 @@ class CompetitionAthleteController extends Controller
                 $invalid[] = $line;
                 continue;
             }
-            $identity = self::identity($line['nom'], $line['prenom'], $line['poids']);
-            if (isset($existing[$identity])) {
-                $skipped++;
+            $birth = $parser->parseBirth($line['naissance']);
+            $poids = $line['poids'] === '' ? null : (float) $line['poids'];
+
+            // Déjà inscrit (même liste réimportée, ou poids du jour pour un athlète importé
+            // sans poids) : sa ligne est complétée au lieu d'être recréée.
+            if ($same = self::findSame($known, $line['prenom'], $line['nom'], $birth, $poids, $lineGroup, $year)) {
+                $changed = false;
+                if ($poids !== null && (float) $same->poids !== $poids) {
+                    $same->poids = $poids;
+                    $changed = true;
+                }
+                foreach (['club' => $line['club'] ?: null, 'sexe' => $line['sexe'] ?: null, 'date_naissance' => $birth['date_naissance'], 'age' => $birth['age'], 'groupe' => $lineGroup] as $field => $value) {
+                    if ($value !== null && $value !== '' && empty($same->{$field})) {
+                        $same->{$field} = $value;
+                        $changed = true;
+                    }
+                }
+                if ($same->absent && $poids !== null) {
+                    $same->absent = false; // absent à la clôture, finalement pesé
+                    $changed = true;
+                }
+                if (!$changed) {
+                    $skipped++;
+                    continue;
+                }
+                $old = $same->category;
+                $new = $same->poids !== null ? $assigner->categoryFor($same, $same->groupe) : $old;
+                if (!$old?->tirage_valide && !($new?->tirage_valide && $new?->id !== $old?->id)) {
+                    $this->draws->beforeChange($old);
+                    if ($new && $new->id !== $old?->id) {
+                        $this->draws->beforeChange($new);
+                    }
+                    $same->category_id = $new?->id;
+                }
+                $same->save();
+                $updated++;
                 continue;
             }
 
-            $birth = $parser->parseBirth($line['naissance']);
             $athlete = new CompetitionAthlete([
                 'competition_id' => $competition->id,
                 'nom' => mb_strtoupper($line['nom']),
@@ -608,7 +699,7 @@ class CompetitionAthleteController extends Controller
             $this->draws->beforeChange($category);
             $athlete->category_id = $category?->id;
             $athlete->save();
-            $existing[$identity] = true;
+            $known->push($athlete);
             $added++;
         }
 
@@ -623,6 +714,7 @@ class CompetitionAthleteController extends Controller
         session()->forget(self::IMPORT_SESSION . '.' . $competition->id);
 
         $message = __('messages.competitions.import_done', ['added' => $added])
+            . ($updated ? ' ' . __('messages.competitions.import_updated', ['count' => $updated]) : '')
             . ($skipped ? ' ' . __('messages.competitions.import_duplicates', ['count' => $skipped]) : '');
 
         return $this->backToList($competition, $message);
@@ -720,6 +812,23 @@ class CompetitionAthleteController extends Controller
     }
 
     /** Liste par catégorie à remplir au stylo (pesée, signature) ; ?category=id pour une seule. */
+    /**
+     * Fiche de pesée vierge à remplir au stylo : mêmes colonnes, dans le même ordre, que le
+     * modèle Excel d'import, pour la recopier sans chercher. ?pages=n (1 à 10).
+     */
+    public function blankWeighPdf(Request $request, Competition $competition)
+    {
+        $this->guardScope($competition);
+        $competition->load(['categories', 'ligue.federation']);
+
+        return Pdf::loadView('admin.competitions.pdf.pesee_vierge', [
+            'competition' => $competition,
+            'groups' => collect(CompetitionController::groups($competition))->map(fn ($label) => explode(' ', $label)[0])->unique()->values(),
+            'pages' => min(10, max(1, $request->integer('pages', 2))),
+            'rowsPerPage' => 16,
+        ])->setPaper('a4', 'landscape')->stream('fiche-pesee-vierge.pdf');
+    }
+
     public function listPdf(Request $request, Competition $competition)
     {
         $this->guardScope($competition);
@@ -777,6 +886,33 @@ class CompetitionAthleteController extends Controller
             'tete_de_serie' => $data['tete_de_serie'] ?? null,
             'category_id' => $data['category_id'] ?? null,
         ];
+    }
+
+    /**
+     * Même personne déjà inscrite : même prénom et nom (accents, majuscules et espaces
+     * ignorés), naissance compatible (même année, ou inconnue d'un côté), même groupe s'il
+     * est connu des deux côtés, et poids proches (moins de 5 kg d'écart) s'ils sont connus
+     * des deux côtés — deux homonymes de catégories différentes restent deux personnes.
+     */
+    public static function findSame($known, string $prenom, string $nom, array $birth, ?float $poids, ?string $groupe, int $year): ?CompetitionAthlete
+    {
+        $key = \App\Services\Competition\KnownAthletes::nameKey($prenom, $nom);
+        $birthYear = $birth['date_naissance'] ? (int) substr((string) $birth['date_naissance'], 0, 4) : ($birth['age'] ? $year - (int) $birth['age'] : null);
+
+        return $known->first(function ($a) use ($key, $birthYear, $poids, $groupe, $year) {
+            if (\App\Services\Competition\KnownAthletes::nameKey($a->prenom, $a->nom) !== $key) {
+                return false;
+            }
+            $aYear = $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null);
+            if ($birthYear && $aYear && abs($birthYear - $aYear) > 0) {
+                return false;
+            }
+            if ($groupe && $a->groupe && $groupe !== $a->groupe) {
+                return false;
+            }
+
+            return !($poids !== null && $a->poids !== null && abs($poids - (float) $a->poids) >= 5);
+        });
     }
 
     /**

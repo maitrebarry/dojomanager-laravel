@@ -56,7 +56,7 @@ class KnownAthletes
     public static function list(Competition $competition, ?User $user): Collection
     {
         $year = $competition->referenceYear();
-        $current = $competition->athletes->map(fn ($a) => [
+        $current = $competition->allAthletes()->get()->map(fn ($a) => [
             'key' => self::nameKey($a->prenom, $a->nom), 'year' => $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null), 'disciple' => $a->disciple_id,
         ]);
         $linked = $current->pluck('disciple')->filter()->flip();

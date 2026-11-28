@@ -13,6 +13,7 @@
     @endif
     <button class="btn btn-success" type="button" data-bs-toggle="collapse" data-bs-target="#importList"><i class="fas fa-file-import me-1"></i> {{ __('messages.competitions.import') }}</button>
     <a class="btn btn-outline-secondary" href="{{ route('admin.competitions.athletes.template', $competition) }}"><i class="fas fa-file-excel me-1"></i> {{ __('messages.competitions.import_template') }}</a>
+    <a class="btn btn-outline-success" target="_blank" href="{{ route('admin.competitions.athletes.blank-weigh', $competition) }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.blank_weigh') }}</a>
     @if($competition->athletes->isNotEmpty())
         <a class="btn btn-outline-dark" target="_blank" href="{{ route('admin.competitions.athletes.pdf', $competition) }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.list_pdf') }}</a>
     @endif

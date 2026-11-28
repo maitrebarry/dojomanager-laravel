@@ -30,6 +30,19 @@
     tr.weigh-saved .weigh-input { border-color: #198754; background: #f0fdf4; }
     tr.weigh-error .weigh-input { border-color: #dc3545; background: #fef2f2; }
 </style>
+@php $absents = $competition->absents()->orderBy('prenom')->orderBy('nom')->get(); @endphp
+{{-- Clôture de la pesée : les non pesés passent « absents » (retirés des listes, réintégrables). --}}
+@if($competition->pesee_cloturee_at)
+    <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2">
+        <i class="fas fa-lock"></i>
+        <span>{{ __('messages.competitions.weigh_closed_banner', ['date' => $competition->pesee_cloturee_at->format('d/m/Y H:i'), 'count' => $absents->count()]) }}</span>
+        <form method="POST" action="{{ route('admin.competitions.athletes.weigh.reopen', $competition) }}" class="ms-auto" onsubmit="return dojoConfirmAction(this, @js(__('messages.competitions.weigh_reopen_confirm', ['count' => $absents->count()])))">
+            @csrf
+            <button class="btn btn-sm btn-outline-dark"><i class="fas fa-lock-open me-1"></i> {{ __('messages.competitions.weigh_reopen') }}</button>
+        </form>
+    </div>
+@endif
+
 <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex flex-wrap gap-2 align-items-center">
         <span class="fw-semibold me-2">{{ __('messages.competitions.weigh_title') }}</span>
@@ -45,7 +58,14 @@
         </div>
         <span class="small text-muted" id="weighCount"></span>
         <div class="ms-auto d-flex gap-2">
+            @if(!$competition->pesee_cloturee_at && $toWeigh->isNotEmpty())
+                <form method="POST" action="{{ route('admin.competitions.athletes.weigh.close', $competition) }}" onsubmit="return dojoConfirmAction(this, @js(__('messages.competitions.weigh_close_confirm', ['count' => $toWeigh->count()])))">
+                    @csrf
+                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-flag-checkered me-1"></i> {{ __('messages.competitions.weigh_close', ['count' => $toWeigh->count()]) }}</button>
+                </form>
+            @endif
             <button type="button" class="btn btn-sm btn-success" data-bs-toggle="collapse" data-bs-target="#quickAdd"><i class="fas fa-user-plus me-1"></i> {{ __('messages.competitions.quick_add') }}</button>
+            <a class="btn btn-sm btn-outline-success" target="_blank" href="{{ route('admin.competitions.athletes.blank-weigh', $competition) }}" title="{{ __('messages.competitions.blank_weigh_help') }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.blank_weigh') }}</a>
             @if($competition->athletes->isNotEmpty())
                 <a class="btn btn-sm btn-outline-dark" target="_blank" href="{{ route('admin.competitions.athletes.pdf', $competition) }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.list_pdf') }}</a>
             @endif
@@ -122,6 +142,34 @@
         @endif
     </form>
 </div>
+
+@if($absents->isNotEmpty())
+    {{-- Absents à la pesée : hors des listes, réintégrables (retardataire). --}}
+    <div class="card border-0 shadow-sm mt-3">
+        <div class="card-header bg-white fw-semibold"><i class="fas fa-user-xmark me-1 text-muted"></i> {{ __('messages.competitions.absents_title', ['count' => $absents->count()]) }}
+            <small class="text-muted fw-normal d-block">{{ __('messages.competitions.absents_help') }}</small></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <tbody>
+                    @foreach($absents as $a)
+                        <tr class="text-muted">
+                            <td>{{ $a->fullName() }}</td>
+                            <td class="text-center">{{ $a->sportAge($year) ?? '-' }}</td>
+                            <td class="text-center">{{ $a->sexe ?? '-' }}</td>
+                            <td>{{ $a->club ?? '-' }}</td>
+                            <td class="text-end">
+                                <form method="POST" action="{{ route('admin.competitions.athletes.reintegrate', [$competition, $a]) }}">
+                                    @csrf
+                                    <button class="btn btn-sm btn-outline-success"><i class="fas fa-rotate-left me-1"></i> {{ __('messages.competitions.reintegrate') }}</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+@endif
 
 <script>
     (function () {

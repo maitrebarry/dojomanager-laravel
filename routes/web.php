@@ -178,6 +178,10 @@ Route::middleware('auth')->group(function () {
             Route::post('athletes-disciples', [CompetitionAthleteController::class, 'addDisciples'])->name('athletes.disciples');
             Route::post('athletes-ranger', [CompetitionAthleteController::class, 'assign'])->name('athletes.assign');
             Route::post('pesee', [CompetitionAthleteController::class, 'weighIn'])->name('athletes.weigh');
+            Route::post('pesee/cloturer', [CompetitionAthleteController::class, 'closeWeighIn'])->name('athletes.weigh.close');
+            Route::post('pesee/rouvrir', [CompetitionAthleteController::class, 'reopenWeighIn'])->name('athletes.weigh.reopen');
+            // Absent : hors de athletes() (qui exclut les absents) ; l'appartenance est vérifiée dans le contrôleur.
+            Route::post('pesee/athletes/{athlete}/reintegrer', [CompetitionAthleteController::class, 'reintegrate'])->name('athletes.reintegrate')->withoutScopedBindings();
             Route::post('pesee/ajout', [CompetitionAthleteController::class, 'quickAdd'])->name('athletes.quick');
             Route::post('pesee/athletes/{athlete}', [CompetitionAthleteController::class, 'quickUpdate'])->name('athletes.quick-update');
             Route::post('import', [CompetitionAthleteController::class, 'import'])->name('athletes.import');
@@ -186,6 +190,7 @@ Route::middleware('auth')->group(function () {
             Route::post('import/annuler', [CompetitionAthleteController::class, 'cancelImport'])->name('athletes.cancel-import');
             Route::get('modele-liste.xlsx', [CompetitionAthleteController::class, 'template'])->name('athletes.template');
             Route::get('liste.pdf', [CompetitionAthleteController::class, 'listPdf'])->name('athletes.pdf');
+            Route::get('fiche-pesee-vierge.pdf', [CompetitionAthleteController::class, 'blankWeighPdf'])->name('athletes.blank-weigh');
 
             Route::post('categories/standard', [CompetitionDrawController::class, 'presets'])->name('categories.presets');
             Route::post('categories', [CompetitionDrawController::class, 'storeCategory'])->name('categories.store');

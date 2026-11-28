@@ -20,10 +20,12 @@ class CompetitionAthlete extends Model
         'club',
         'groupe',
         'tete_de_serie',
+        'absent',
     ];
 
     protected $casts = [
         'date_naissance' => 'date',
+        'absent' => 'boolean',
         'poids' => 'decimal:3',
     ];
 
