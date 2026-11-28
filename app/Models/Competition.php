@@ -74,15 +74,18 @@ class Competition extends Model
     }
 
     /**
-     * Catégories rangées selon l'ordre des groupes choisi (ordre de passage), puis garçons
-     * avant filles, du plus léger au plus lourd (« + » en dernier).
+     * Catégories rangées selon l'ordre des groupes choisi (ordre de passage). Dans un groupe :
+     * avec $bySize, les catégories qui ont le plus d'athlètes (donc de combats) d'abord, celles
+     * de 2 athlètes (finale directe) en dernier ; puis garçons avant filles, du plus léger au
+     * plus lourd (« + » en dernier). Sans $bySize : seulement sexe et poids (réglage des catégories).
      */
-    public function sortedCategories($categories = null)
+    public function sortedCategories($categories = null, bool $bySize = true)
     {
         $rank = array_flip($this->groupOrder());
+        $size = fn ($c) => $c->athletes_count ?? ($c->relationLoaded('athletes') ? $c->athletes->count() : $c->athletes()->count());
 
         return ($categories ?? $this->categories)->sortBy(fn ($c) => [
-            $rank[$c->groupe] ?? 99, $c->sexe === 'M' ? 0 : ($c->sexe === 'F' ? 1 : 2),
+            $rank[$c->groupe] ?? 99, $bySize ? -$size($c) : 0, $c->sexe === 'M' ? 0 : ($c->sexe === 'F' ? 1 : 2),
             $c->poids_max === null ? PHP_FLOAT_MAX : (float) $c->poids_max, $c->id,
         ])->values();
     }

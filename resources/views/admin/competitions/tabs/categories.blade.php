@@ -128,7 +128,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($categories as $c)
+                @forelse($competition->sortedCategories($categories, false) as $c)
                     <tr>
                         <td class="fw-semibold">{{ $categoryLabels[$c->id] }}</td>
                         <td>{{ $c->ageLabel() ?: '-' }}</td>
