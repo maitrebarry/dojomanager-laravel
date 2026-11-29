@@ -20,12 +20,25 @@ class Discipline
         return collect(config('disciplines'))->map(fn ($p) => $p['label'])->all();
     }
 
+    /**
+     * Modes de victoire d'un combat (« points » = au score, par défaut). Une discipline peut
+     * les renommer dans config/disciplines.php (clé « decisions »), ex. gam-jeom en taekwondo.
+     */
+    public const DECISIONS = [
+        'points' => ['label' => 'Aux points', 'short' => ''],
+        'penalites' => ['label' => 'Pénalités (trop de fautes)', 'short' => 'PEN'],
+        'arret' => ['label' => 'Arrêt de l\'arbitre', 'short' => 'ARR'],
+        'abandon' => ['label' => 'Abandon', 'short' => 'ABD'],
+        'forfait' => ['label' => 'Forfait (absent)', 'short' => 'FFT'],
+        'disqualification' => ['label' => 'Disqualification', 'short' => 'DSQ'],
+    ];
+
     public static function profile(?string $key): array
     {
         $profiles = config('disciplines');
         $key = isset($profiles[$key]) ? $key : self::DEFAULT;
 
-        return $profiles[$key] + ['key' => $key];
+        return $profiles[$key] + ['key' => $key, 'decisions' => self::DECISIONS];
     }
 
     public static function forFederation(?Federation $federation): array

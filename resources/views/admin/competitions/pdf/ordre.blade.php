@@ -50,7 +50,7 @@
                         <td>@if($f->athlete1)<strong>{{ $f->athlete1->fullName() }}</strong>@else<span class="muted">à venir</span>@endif</td>
                         <td>@if($f->athlete2)<strong>{{ $f->athlete2->fullName() }}</strong>@else<span class="muted">à venir</span>@endif</td>
                         <td>{{ $f->vainqueurAthlete?->fullName() }}</td>
-                        <td class="center">{{ $f->score }}</td>
+                        <td class="center">{{ $f->resultText($competition->profile()) }}</td>
                     </tr>
                 @endforeach
             </tbody>

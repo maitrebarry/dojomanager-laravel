@@ -95,9 +95,10 @@
         @if($combat->numero)
             <div style="position: absolute; left: {{ $bx + 3.5 - $badge / 2 }}mm; top: {{ ($y1 + $y2) / 2 - $badge / 2 }}mm; width: {{ $badge }}mm; height: {{ $badge }}mm; border-radius: {{ $badge / 2 }}mm; background: #b91c1c; color: #fff; text-align: center; font-size: {{ $badge * .55 }}mm; line-height: {{ $badge * .92 }}mm; font-weight: bold;">{{ $combat->numero }}</div>
         @endif
-        @if($combat->score)
-            {{-- Score à gauche de la pastille, entre les deux cases du combat. --}}
-            <div style="position: absolute; left: {{ $bx + 3.5 - $badge / 2 - 13 }}mm; top: {{ ($y1 + $y2) / 2 - $font * .45 }}mm; width: 12.5mm; text-align: right; font-size: {{ $font * .7 }}mm; line-height: {{ $font * .9 }}mm; font-weight: bold; color: #334155; white-space: nowrap;">{{ $combat->score }}</div>
+        @php $resultText = $combat->resultText($profile); @endphp
+        @if($resultText)
+            {{-- Score (et mode de victoire : PUN, RSC…) à gauche de la pastille, entre les deux cases. --}}
+            <div style="position: absolute; left: {{ $bx + 3.5 - $badge / 2 - 19 }}mm; top: {{ ($y1 + $y2) / 2 - $font * .45 }}mm; width: 18.5mm; text-align: right; font-size: {{ $font * .7 }}mm; line-height: {{ $font * .9 }}mm; font-weight: bold; color: #334155; white-space: nowrap;">{{ $resultText }}</div>
         @endif
 
         {{-- Case du vainqueur de la finale. --}}

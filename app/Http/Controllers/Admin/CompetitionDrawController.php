@@ -321,19 +321,32 @@ class CompetitionDrawController extends Controller
     public function result(Request $request, Competition $competition, Combat $combat): RedirectResponse|JsonResponse
     {
         $this->guardScope($competition);
+        $profile = $competition->profile();
         $data = $request->validate([
             'vainqueur' => ['nullable', Rule::in(['1', '2'])],
             'score' => ['nullable', 'string', 'max:40'],
+            'decision' => ['nullable', Rule::in(array_keys($profile['decisions']))],
         ]);
-        // Sans bouton cliqué (score + Entrée), le vainqueur est déduit du score chiffré.
-        $winner = (int) ($data['vainqueur'] ?? 0) ?: $this->winnerFromScore($data['score'] ?? null);
-        if (!$winner) {
-            $this->checkScore($data['score'] ?? null, 1, $competition->profile()); // « 2-2 » : message d'égalité
-            throw ValidationException::withMessages(['vainqueur' => __('messages.competitions.winner_missing')]);
-        }
-        $this->checkScore($data['score'] ?? null, $winner, $competition->profile());
+        $decision = ($data['decision'] ?? 'points') ?: 'points';
 
-        $this->draws->recordResult($combat, $winner === 1 ? $combat->athlete1_id : $combat->athlete2_id, $data['score'] ?? null);
+        if ($decision !== 'points') {
+            // Gam-jeom, arrêt, abandon, forfait, disqualification : le vainqueur est désigné
+            // (le score au moment de l'arrêt est facultatif et peut le donner perdant).
+            $winner = (int) ($data['vainqueur'] ?? 0);
+            if (!$winner) {
+                throw ValidationException::withMessages(['vainqueur' => __('messages.competitions.winner_missing_decision', ['decision' => $profile['decisions'][$decision]['label']])]);
+            }
+        } else {
+            // Sans bouton cliqué (score + Entrée), le vainqueur est déduit du score chiffré.
+            $winner = (int) ($data['vainqueur'] ?? 0) ?: $this->winnerFromScore($data['score'] ?? null);
+            if (!$winner) {
+                $this->checkScore($data['score'] ?? null, 1, $profile); // « 2-2 » : message d'égalité
+                throw ValidationException::withMessages(['vainqueur' => __('messages.competitions.winner_missing')]);
+            }
+            $this->checkScore($data['score'] ?? null, $winner, $profile);
+        }
+
+        $this->draws->recordResult($combat, $winner === 1 ? $combat->athlete1_id : $combat->athlete2_id, $data['score'] ?? null, $decision);
 
         return $this->fightResponse($request, $competition, $combat->category, __('messages.competitions.result_saved', ['numero' => $combat->numero]));
     }

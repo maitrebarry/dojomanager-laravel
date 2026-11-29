@@ -14,6 +14,8 @@
  *                  de manches ; modifiables sur la page du chrono
  *  - rounds_to_win : combat en manches, nombre de manches à gagner (taekwondo : 2, donc
  *                  3 manches au plus) ; le score chiffré compte alors les manches gagnées
+ *  - decisions   : modes de victoire (points, pénalités, arrêt, abandon, forfait,
+ *                  disqualification) ; à défaut, les intitulés génériques de Discipline
  *
  * Les limites de poids reprennent les règlements internationaux connus : elles restent
  * modifiables dans chaque compétition et sont à vérifier avec la fédération nationale.
@@ -31,6 +33,15 @@ return [
         'rounds_to_win' => 2, // chaque manche a un vainqueur ; le premier à 2 manches gagne
         'score_example' => '2-1',
         'chrono' => ['round' => 120, 'rest' => 60, 'rounds' => 3], // 3 manches de 2 min, 1 min de repos
+        // Décisions officielles (World Taekwondo) ; « points » = victoire aux manches.
+        'decisions' => [
+            'points' => ['label' => 'Aux points (manches)', 'short' => ''],
+            'penalites' => ['label' => 'Gam-jeom (trop de fautes)', 'short' => 'PUN'],
+            'arret' => ['label' => 'Arrêt de l\'arbitre (RSC)', 'short' => 'RSC'],
+            'abandon' => ['label' => 'Abandon (WDR)', 'short' => 'WDR'],
+            'forfait' => ['label' => 'Forfait / absent (DNS)', 'short' => 'DNS'],
+            'disqualification' => ['label' => 'Disqualification (DSQ)', 'short' => 'DSQ'],
+        ],
         'presets' => [
             'Cadets' => [
                 'age_min' => 12, 'age_max' => 14,

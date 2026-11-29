@@ -62,7 +62,7 @@
                             @if($f->vainqueur_athlete_id)
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="badge" style="background: {{ $profile['corners'][$f->vainqueur_athlete_id === $f->athlete1_id ? 1 : 2]['color'] }};"><i class="fas fa-trophy me-1"></i>{{ $f->vainqueurAthlete?->fullName() }}</span>
-                                    @if($f->score)<span class="small">{{ $f->score }}</span>@endif
+                                    @if($f->resultText($profile))<span class="small" title="{{ $f->resultText($profile, true) }}">{{ $f->resultText($profile) }}</span>@endif
                                     @if($canClear($f))
                                         <form method="POST" action="{{ route('admin.competitions.fights.clear', [$competition, $f]) }}" class="ms-auto js-result-form" data-no-spinner="1" data-confirm="{{ __('messages.competitions.cancel_result_confirm') }}">
                                             @csrf @method('DELETE')
@@ -80,6 +80,10 @@
                                     <button type="button" class="btn btn-sm btn-dark js-chrono-load" title="{{ __('messages.competitions.chrono_load') }}"
                                         data-combat="{{ $f->id }}" data-one="{{ $f->athlete1->fullName() }}" data-two="{{ $f->athlete2->fullName() }}" data-round="{{ $category->roundSeconds() }}">⏱</button>
                                     <input name="score" data-combat="{{ $f->id }}" class="form-control form-control-sm js-score" style="max-width: 90px;" placeholder="{{ $profile['corners'][1]['short'] }}-{{ $profile['corners'][2]['short'] }}" maxlength="40" autocomplete="off">
+                                    {{-- Mode de victoire : aux points par défaut ; gam-jeom, arrêt, abandon… → cliquer le coin vainqueur. --}}
+                                    <select name="decision" class="form-select form-select-sm js-decision" style="max-width: 120px;" title="{{ __('messages.competitions.decision_help') }}">
+                                        @foreach($profile['decisions'] as $key => $d)<option value="{{ $key }}" title="{{ $d['label'] }}">{{ $key === 'points' ? __('messages.competitions.decision') . ' : ' . mb_strtolower($d['label']) : ($d['short'] ? $d['short'] . ' — ' : '') . $d['label'] }}</option>@endforeach
+                                    </select>
                                     @foreach([1, 2] as $corner)
                                         <button class="btn btn-sm text-white text-nowrap" style="background: {{ $profile['corners'][$corner]['color'] }};" onclick="this.form.vainqueur.value = '{{ $corner }}'">{{ __('messages.competitions.corner_wins', ['corner' => $profile['corners'][$corner]['short']]) }}</button>
                                     @endforeach

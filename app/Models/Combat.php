@@ -26,6 +26,7 @@ class Combat extends Model
         'exempt',
         'troisieme_place',
         'score',
+        'decision',
         'joue_at',
     ];
 
@@ -92,5 +93,14 @@ class Combat extends Model
         }
 
         return $this->vainqueur_athlete_id === $this->athlete1_id ? $this->athlete2_id : $this->athlete1_id;
+    }
+
+    /** Résultat affiché : score, et mode de victoire s'il n'est pas aux points (« PUN », « 1-0 · PUN »). */
+    public function resultText(array $profile, bool $long = false): string
+    {
+        $decision = $this->decision && $this->decision !== 'points' ? ($profile['decisions'][$this->decision] ?? null) : null;
+        $label = $decision ? ($long ? $decision['label'] : ($decision['short'] ?: $decision['label'])) : '';
+
+        return implode(' · ', array_filter([trim((string) $this->score), $label]));
     }
 }

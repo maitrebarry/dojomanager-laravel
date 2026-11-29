@@ -5,8 +5,17 @@
 --}}
 @php $chrono = $competition->chronoSettings(); @endphp
 <style>
-    .chrono-panel { position: fixed; right: 16px; bottom: 16px; width: 330px; z-index: 1050; background: #0b1220; color: #f8fafc; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: 10px 12px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-    .chrono-panel .cp-top { display: flex; align-items: center; gap: 6px; }
+    .chrono-panel { position: fixed; left: 16px; bottom: 84px; width: 320px; max-width: calc(100vw - 16px); touch-action: none; z-index: 1050; background: #0b1220; color: #f8fafc; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: 10px 12px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .chrono-panel .cp-top { display: flex; align-items: center; gap: 6px; cursor: move; user-select: none; }
+    .chrono-panel .cp-grip { color: #64748b; font-size: 14px; letter-spacing: -2px; }
+    /* Bouton flottant : toujours visible, ouvre / masque le panneau, affiche le temps qui tourne. */
+    .chrono-fab { position: fixed; left: 16px; bottom: 16px; z-index: 1051; height: 56px; min-width: 56px; padding: 0 16px; border: 0; border-radius: 28px;
+        background: #0b1220; color: #fff; font-weight: 800; font-size: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+    .chrono-fab .fab-time { font-variant-numeric: tabular-nums; }
+    .chrono-fab .fab-time:empty { display: none; }
+    .chrono-fab.running { background: #16a34a; }
+    .chrono-fab.paused { background: #d97706; }
+    .chrono-fab.ringing { background: #dc2626; animation: cp-ring 0.6s ease-in-out infinite alternate; }
     .chrono-panel .cp-title { font-weight: 700; font-size: 14px; }
     .chrono-panel .cp-phase { flex: 1; font-size: 12px; font-weight: 700; color: #93c5fd; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chrono-panel .cp-phase.rest { color: #fcd34d; } .chrono-panel .cp-phase.done { color: #86efac; }
@@ -30,22 +39,27 @@
     .chrono-panel details { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
     .chrono-panel details input[type=text], .chrono-panel details input[type=number] { width: 64px; background: #111a2e; color: #fff; border: 1px solid #334155; border-radius: 6px; padding: 2px 4px; }
     .chrono-panel details label { display: inline-flex; align-items: center; gap: 4px; margin: 3px 6px 3px 0; }
-    /* Réduit : le temps et Démarrer/Pause seulement. */
-    .chrono-panel.minimized .cp-names, .chrono-panel.minimized .cp-bar, .chrono-panel.minimized details, .chrono-panel.minimized .cp-next, .chrono-panel.minimized .cp-reset, .chrono-panel.minimized .cp-stop { display: none; }
+    /* Réduit : le temps, Démarrer/Pause et Zéro. */
+    .chrono-panel.minimized .cp-names, .chrono-panel.minimized .cp-bar, .chrono-panel.minimized details, .chrono-panel.minimized .cp-next, .chrono-panel.minimized .cp-stop { display: none; }
+    /* Réduit : Démarrer/Pause et « Zéro » côte à côte (la remise à zéro reste toujours accessible). */
+    .chrono-panel.minimized .cp-buttons { grid-template-columns: 2fr 1fr; }
+    .chrono-panel.minimized .cp-start { grid-column: auto; }
+    .chrono-panel.minimized .cp-silence { grid-column: 1 / -1; }
     .chrono-panel.minimized .cp-time { font-size: 34px; }
     .chrono-panel.minimized .cp-buttons { margin-top: 4px; }
     .chrono-panel.minimized .cp-start { font-size: 14px !important; padding: 5px; }
     .chrono-score-target { box-shadow: 0 0 0 4px #f59e0b !important; }
-    @media (max-width: 576px) { .chrono-panel { left: 8px; right: 8px; bottom: 8px; width: auto; } }
+    @media (max-width: 576px) { .chrono-panel { left: 8px !important; right: 8px; bottom: 76px !important; top: auto !important; width: auto; } .chrono-fab { left: 8px; bottom: 8px; } }
 </style>
 
 <div class="chrono-panel minimized d-none" id="chronoPanel">
     <div class="cp-top">
+        <span class="cp-grip" title="{{ __('messages.competitions.chrono_drag') }}">⋮⋮</span>
         <span class="cp-title">⏱</span>
         <span class="cp-phase" data-c="phase">Prêt</span>
         <button type="button" class="cp-icon" data-panel="size" title="{{ __('messages.competitions.chrono_toggle') }}">▢</button>
         <a class="cp-icon" target="_blank" href="{{ route('admin.competitions.chrono', $competition) }}" title="{{ __('messages.competitions.chrono_big') }}">⤢</a>
-        <button type="button" class="cp-icon" data-panel="close" title="{{ __('messages.competitions.chrono_close') }}">✕</button>
+        <button type="button" class="cp-icon" data-panel="close" title="{{ __('messages.competitions.chrono_hide') }}">▾</button>
     </div>
     <div class="cp-names">
         <div data-c="nameOne" style="background: {{ $profile['corners'][1]['color'] }};">{{ $profile['corners'][1]['name'] }}</div>
@@ -70,6 +84,8 @@
         <button type="button" class="cp-icon" data-c="testBeep">🔊 Tester le son</button>
     </details>
 </div>
+
+<button type="button" class="chrono-fab" id="chronoFab" title="{{ __('messages.competitions.chrono_toggle_fab') }}"><span>⏱</span><span class="fab-time"></span></button>
 
 @include('admin.competitions._chrono_engine')
 <script>
@@ -97,21 +113,64 @@
             }
         });
 
+        var fab = document.getElementById('chronoFab');
+        var POS = 'tirage.chrono.pos.' + @json($competition->id);
+
+        // État du panneau : open / min (réduit) / closed (masqué : le chrono continue).
         function show(state) {
             panel.classList.toggle('d-none', state === 'closed');
             panel.classList.toggle('minimized', state === 'min');
             try { localStorage.setItem(OPEN, state); } catch (e) {}
+            keepInside();
         }
         try { var saved = localStorage.getItem(OPEN); if (saved && saved !== 'closed') { show(saved); } } catch (e) {}
 
         panel.querySelector('[data-panel="size"]').addEventListener('click', function () { show(panel.classList.contains('minimized') ? 'open' : 'min'); });
-        panel.querySelector('[data-panel="close"]').addEventListener('click', function () {
-            var chrono = window.dojoTirageChrono;
-            if (chrono.isRunning() && !confirm(@js(__('messages.competitions.chrono_close_running')))) { return; }
-            if (chrono.isRunning() || chrono.isRinging()) { chrono.loadFight(chrono.fight()); } // arrête décompte et sonnerie
-            show('closed');
-        });
+        // ▾ : masque le panneau sans arrêter le chrono (le bouton flottant le rouvre).
+        panel.querySelector('[data-panel="close"]').addEventListener('click', function () { show('closed'); });
         document.querySelectorAll('.js-chrono-open').forEach(function (b) { b.addEventListener('click', function () { show('open'); }); });
+        fab.addEventListener('click', function () { show(panel.classList.contains('d-none') ? 'open' : 'closed'); });
+
+        // Bouton flottant : temps qui tourne, couleur selon l'état (en marche, en pause, sonnerie).
+        function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+        setInterval(function () {
+            var st = window.dojoTirageChrono.state(), active = st.running || st.ringing || st.phase === 'round' || st.phase === 'rest';
+            fab.querySelector('.fab-time').textContent = active ? fmt(st.remaining) : '';
+            fab.classList.toggle('running', st.running && !st.ringing);
+            fab.classList.toggle('paused', !st.running && !st.ringing && (st.phase === 'round' || st.phase === 'rest'));
+            fab.classList.toggle('ringing', !!st.ringing);
+        }, 250);
+
+        // Déplacer le panneau en le tirant par sa barre du haut (souris ou doigt) ; position gardée.
+        function keepInside() {
+            if (!panel.style.top) { return; }
+            var r = panel.getBoundingClientRect();
+            panel.style.left = Math.min(Math.max(0, r.left), window.innerWidth - r.width) + 'px';
+            panel.style.top = Math.min(Math.max(0, r.top), window.innerHeight - r.height) + 'px';
+        }
+        try { var p = JSON.parse(localStorage.getItem(POS)); if (p && window.innerWidth > 576) { panel.style.left = p.left + 'px'; panel.style.top = p.top + 'px'; panel.style.bottom = 'auto'; } } catch (e) {}
+        var bar = panel.querySelector('.cp-top'), drag = null;
+        bar.addEventListener('pointerdown', function (e) {
+            if (e.target.closest('button, a') || window.innerWidth <= 576) { return; }
+            var r = panel.getBoundingClientRect();
+            drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+            bar.setPointerCapture(e.pointerId);
+        });
+        bar.addEventListener('pointermove', function (e) {
+            if (!drag) { return; }
+            panel.style.bottom = 'auto';
+            panel.style.left = Math.min(Math.max(0, e.clientX - drag.dx), window.innerWidth - panel.offsetWidth) + 'px';
+            panel.style.top = Math.min(Math.max(0, e.clientY - drag.dy), window.innerHeight - panel.offsetHeight) + 'px';
+        });
+        function endDrag() {
+            if (!drag) { return; }
+            drag = null;
+            if (panel.style.top) {
+                try { localStorage.setItem(POS, JSON.stringify({ left: parseInt(panel.style.left, 10), top: parseInt(panel.style.top, 10) })); } catch (e) {}
+            }
+        }
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) { bar.addEventListener(type, endDrag); });
+        window.addEventListener('resize', keepInside);
 
         // Bouton ⏱ d'un combat (délégation : les cartes sont remplacées après chaque résultat).
         document.addEventListener('click', function (event) {

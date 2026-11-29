@@ -56,7 +56,7 @@
                             @else<span class="muted">{{ $origin($fight, 1) }}</span>@endif
                         </td>
                         <td>{{ $fight->vainqueurAthlete?->fullName() }}</td>
-                        <td class="center">{{ $fight->score }}</td>
+                        <td class="center">{{ $fight->resultText($competition->profile()) }}</td>
                     </tr>
                 @endforeach
             </tbody>

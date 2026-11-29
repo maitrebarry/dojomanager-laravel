@@ -49,7 +49,7 @@ class DailyReport
                 'stage' => $pair[0]->tour,
                 'winner' => $pair[0]->vainqueurAthlete,
                 'loser' => $pair[0]->vainqueur_athlete_id === $pair[0]->athlete1_id ? $pair[0]->athlete2 : $pair[0]->athlete1,
-                'score' => $pair[0]->score,
+                'score' => $pair[0]->resultText($competition->profile()),
             ]);
 
         // Catégories terminées ce jour-là : finale (ou match pour la 3e place) jouée ce jour.
