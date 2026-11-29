@@ -1368,6 +1368,7 @@ return [
         'results_help' => 'Indiquez le vainqueur de chaque combat. Score facultatif, écrit dans l\'ordre :order (ex. :example), ou en texte (KO, Ippon, disqualification…). Le vainqueur passe tout seul au combat suivant du tableau.',
         'results_enter_tip' => 'Astuce : tapez le score chiffré puis Entrée, le vainqueur est déduit et le curseur passe au combat suivant.',
         'network_error' => 'Connexion au serveur impossible : réessayez.',
+        'results_how' => 'Comment saisir les résultats',
         'rounds_notes' => 'Notes par manche',
         'round_n' => 'Manche :n',
         'round_tie_pick' => 'Égalité : vainqueur ?',

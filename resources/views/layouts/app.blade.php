@@ -456,6 +456,13 @@
             border-color: #222;
         }
 
+        /* Écran peu haut (tablette en paysage) : pied de page sur une seule petite ligne,
+           il reste toujours visible et prenait ~80 px. */
+        @media (max-height: 900px) {
+            .app-footer { padding-top: 3px !important; padding-bottom: 3px !important; font-size: 11px !important; }
+            .app-footer p, .app-footer small { display: inline; margin: 0 6px !important; }
+        }
+
         .main-content {
             margin-left: 250px;
             padding: 30px;
@@ -809,7 +816,10 @@
 
         // Load collapsed state on desktop
         document.addEventListener('DOMContentLoaded', function() {
-            const persisted = localStorage.getItem('sidebarCollapsed') === 'true';
+            // Réduite (icônes) si l'utilisateur l'a choisi, ou par défaut sur tablette (769-1199 px)
+            // tant qu'il ne l'a pas rouverte : plus de place pour le contenu.
+            const pref = localStorage.getItem('sidebarCollapsed');
+            const persisted = pref === 'true' || (pref === null && window.innerWidth <= 1199);
             if (window.innerWidth > 768 && persisted) {
                 setSidebarCollapsed(true);
                 if (sidebarCollapseBtn) {

@@ -22,13 +22,16 @@
     <div class="small text-muted mt-3"><i class="fas fa-lock me-1"></i> {{ __('messages.competitions.results_locked_hint') }}</div>
 @else
     <h6 class="mt-4 mb-1 fw-semibold">{{ __('messages.competitions.results') }}</h6>
-    <div class="small text-muted mb-2">{{ __('messages.competitions.results_help', ['order' => $profile['corners'][1]['short'] . '-' . $profile['corners'][2]['short'], 'example' => $profile['score_example']]) }} {{ __('messages.competitions.results_enter_tip') }}
+    {{-- Aide repliée : elle prenait beaucoup de place, répétée sous chaque catégorie. --}}
+    <details class="small text-muted mb-2">
+        <summary class="text-primary" style="cursor: pointer;">ⓘ {{ __('messages.competitions.results_how') }}</summary>
+        {{ __('messages.competitions.results_help', ['order' => $profile['corners'][1]['short'] . '-' . $profile['corners'][2]['short'], 'example' => $profile['score_example']]) }} {{ __('messages.competitions.results_enter_tip') }}
         @if($toWin = $profile['rounds_to_win'] ?? null)
             <strong>{{ __('messages.competitions.results_rounds_tip', ['rounds' => $toWin, 'examples' => collect(range(0, $toWin - 1))->map(fn ($l) => $toWin . '-' . $l)->implode(', ')]) }}</strong>
         @endif
-    </div>
+    </details>
     <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
+        <table class="table table-sm align-middle mb-0 results-table">
             <thead class="table-light">
                 <tr>
                     <th style="width: 50px;">{{ __('messages.competitions.fight_no') }}</th>
@@ -44,11 +47,11 @@
                         $won = fn ($id) => $f->vainqueur_athlete_id && $f->vainqueur_athlete_id === $id;
                         $lost = fn ($id) => $f->vainqueur_athlete_id && $id && $f->vainqueur_athlete_id !== $id;
                     @endphp
-                    <tr class="{{ $f->isReady() ? 'table-warning' : '' }}">
-                        <td class="fw-bold">{{ $f->numero }}</td>
-                        <td class="small">{{ $f->tour }}</td>
+                    <tr class="fight-row {{ $f->isReady() ? 'table-warning' : '' }}">
+                        <td class="fw-bold fight-no">{{ $f->numero }}</td>
+                        <td class="small fight-stage">{{ $f->tour }}</td>
                         @foreach([[$f->athlete1, 0], [$f->athlete2, 1]] as [$athlete, $side])
-                            <td class="{{ $athlete && $won($athlete->id) ? 'fw-bold text-success' : '' }} {{ $athlete && $lost($athlete->id) ? 'text-muted text-decoration-line-through' : '' }}">
+                            <td style="--corner: {{ $profile['corners'][$side + 1]['color'] }};" class="fight-athlete {{ $athlete && $won($athlete->id) ? 'fw-bold text-success' : '' }} {{ $athlete && $lost($athlete->id) ? 'text-muted text-decoration-line-through' : '' }}">
                                 @if($athlete)
                                     {{ $athlete->fullName() }} @if($athlete->club)<small class="text-muted">· {{ $athlete->club }}</small>@endif
                                 @else
@@ -58,7 +61,7 @@
                                 @endif
                             </td>
                         @endforeach
-                        <td>
+                        <td class="fight-result">
                             @if($f->vainqueur_athlete_id)
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="badge" style="background: {{ $profile['corners'][$f->vainqueur_athlete_id === $f->athlete1_id ? 1 : 2]['color'] }};"><i class="fas fa-trophy me-1"></i>{{ $f->vainqueurAthlete?->fullName() }}</span>

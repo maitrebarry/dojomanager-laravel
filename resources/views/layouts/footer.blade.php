@@ -1,4 +1,4 @@
-<footer class="text-center py-3 border-top" style="font-size: 13px;">
+<footer class="text-center py-3 border-top app-footer" style="font-size: 13px;">
     <div class="container-fluid">
         <p class="text-muted mb-1">
             &copy; {{ date('Y') }} Computer Service BARRY.

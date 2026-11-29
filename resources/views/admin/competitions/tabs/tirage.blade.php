@@ -1,4 +1,25 @@
 {{-- Onglet Tirage : tirer, vérifier, valider (verrouiller), imprimer. --}}
+<style>
+    /* Tablette (écran étroit, ou tactile jusqu'à 1400 px en paysage) : chaque combat en bloc — n° et tour, puis les deux combattants
+       côte à côte, puis la saisie sur toute la largeur. */
+    @media (max-width: 991.98px), (pointer: coarse) and (max-width: 1400px) {
+        .results-table thead { display: none; }
+        .results-table tr.fight-row { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 2px solid #dee2e6; padding: 6px 0; }
+        .results-table tr.fight-row > td { border: 0; padding: 3px 6px; }
+        .results-table .fight-no::before { content: 'N° '; font-weight: normal; color: #6c757d; }
+        .results-table .fight-stage { text-align: right; }
+        .results-table .fight-athlete { border-left: 4px solid var(--corner) !important; font-size: 15px; }
+        .results-table .fight-result { grid-column: 1 / -1; }
+        .results-table tr.js-rounds > td { display: block; }
+    }
+    /* Écran tactile : boutons et cases plus grands. */
+    @media (pointer: coarse) {
+        .results-table .js-result-form .btn, .results-table .js-result-form .form-control, .results-table .js-result-form .form-select,
+        .results-table .js-rounds .btn, .results-table .js-rounds .form-control, .results-table .js-rounds .form-select { min-height: 42px; font-size: 15px; }
+        .results-table .js-score { max-width: 110px !important; }
+    }
+</style>
+
 @php $drawn = $categories->contains(fn ($c) => $c->tirage_at); @endphp
 <div class="alert alert-light border small"><i class="fas fa-scale-balanced me-1"></i> {{ __('messages.competitions.draw_rules') }} {{ __($competition->bronze === 'match' ? 'messages.competitions.bronze_note_match' : 'messages.competitions.bronze_note') }}</div>
 
