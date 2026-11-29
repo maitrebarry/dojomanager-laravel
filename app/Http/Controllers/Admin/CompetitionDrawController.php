@@ -330,6 +330,7 @@ class CompetitionDrawController extends Controller
             'manches.*.1' => ['nullable', 'integer', 'min:0', 'max:99'],
             'manches.*.2' => ['nullable', 'integer', 'min:0', 'max:99'],
             'manches.*.gagnant' => ['nullable', Rule::in(['1', '2'])],
+            'manches.*.decision' => ['nullable', Rule::in(array_keys($profile['round_decisions']))],
         ]);
         $decision = ($data['decision'] ?? 'points') ?: 'points';
 
@@ -383,10 +384,22 @@ class CompetitionDrawController extends Controller
         foreach ($input as $index => $m) {
             $a = $m[1] ?? null;
             $b = $m[2] ?? null;
-            if (($a === null || $a === '') && ($b === null || $b === '')) {
-                continue;
+            $decision = ($m['decision'] ?? 'points') ?: 'points';
+            $hasPoints = !($a === null || $a === '') || !($b === null || $b === '');
+            if (!$hasPoints && $decision === 'points') {
+                continue; // manche non jouée
             }
             $n = count($rounds) + 1;
+            if ($decision !== 'points') {
+                // Manche gagnée autrement qu'aux points (écart, point en or, gam-jeom…) : vainqueur
+                // désigné, points facultatifs (score au moment de l'arrêt).
+                $winner = (int) ($m['gagnant'] ?? 0);
+                if (!$winner) {
+                    throw ValidationException::withMessages(['manches' => __('messages.competitions.round_decision_winner', ['n' => $n, 'decision' => $profile['round_decisions'][$decision]['label']])]);
+                }
+                $rounds[] = [($a === null || $a === '') ? null : (int) $a, ($b === null || $b === '') ? null : (int) $b, $winner, $decision];
+                continue;
+            }
             if ($a === null || $a === '' || $b === null || $b === '') {
                 throw ValidationException::withMessages(['manches' => __('messages.competitions.round_incomplete', ['n' => $n])]);
             }

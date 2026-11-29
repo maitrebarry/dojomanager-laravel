@@ -110,6 +110,10 @@
                                             <input form="resultat-{{ $f->id }}" name="manches[{{ $r }}][1]" class="form-control form-control-sm text-center js-round-a" style="width: 54px; border-color: {{ $profile['corners'][1]['color'] }};" inputmode="numeric" placeholder="{{ $profile['corners'][1]['short'] }}">
                                             <span>-</span>
                                             <input form="resultat-{{ $f->id }}" name="manches[{{ $r }}][2]" class="form-control form-control-sm text-center js-round-b" style="width: 54px; border-color: {{ $profile['corners'][2]['color'] }};" inputmode="numeric" placeholder="{{ $profile['corners'][2]['short'] }}">
+                                            {{-- Manche gagnée autrement qu'aux points (PTG, GDP, SUP, PUN…) : vainqueur à désigner. --}}
+                                            <select form="resultat-{{ $f->id }}" name="manches[{{ $r }}][decision]" class="form-select form-select-sm js-round-dec text-muted" style="width: auto; max-width: 110px;" title="{{ __('messages.competitions.round_decision') }}">
+                                                @foreach($profile['round_decisions'] as $key => $d)<option value="{{ $key }}" title="{{ $d['label'] }}">{{ $key === 'points' ? __('messages.competitions.round_decision_points') : ($d['short'] ?: $d['label']) }}</option>@endforeach
+                                            </select>
                                             <select form="resultat-{{ $f->id }}" name="manches[{{ $r }}][gagnant]" class="form-select form-select-sm d-none js-round-tie" style="width: auto;" title="{{ __('messages.competitions.round_tie_pick') }}">
                                                 <option value="">{{ __('messages.competitions.round_tie_pick') }}</option>
                                                 <option value="1">{{ $profile['corners'][1]['short'] }}</option>

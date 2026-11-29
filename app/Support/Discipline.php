@@ -33,12 +33,19 @@ class Discipline
         'disqualification' => ['label' => 'Disqualification', 'short' => 'DSQ'],
     ];
 
+    /** Décisions d'une manche (combats en manches) ; une discipline peut les renommer (« round_decisions »). */
+    public const ROUND_DECISIONS = [
+        'points' => ['label' => 'Aux points', 'short' => ''],
+        'superiorite' => ['label' => 'Décision des arbitres', 'short' => 'DEC'],
+        'penalites' => ['label' => 'Pénalités', 'short' => 'PEN'],
+    ];
+
     public static function profile(?string $key): array
     {
         $profiles = config('disciplines');
         $key = isset($profiles[$key]) ? $key : self::DEFAULT;
 
-        return $profiles[$key] + ['key' => $key, 'decisions' => self::DECISIONS];
+        return $profiles[$key] + ['key' => $key, 'decisions' => self::DECISIONS, 'round_decisions' => self::ROUND_DECISIONS];
     }
 
     public static function forFederation(?Federation $federation): array

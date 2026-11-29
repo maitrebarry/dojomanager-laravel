@@ -314,12 +314,16 @@
             row.querySelectorAll('.js-round').forEach(function (r) {
                 var a = r.querySelector('.js-round-a').value.trim(), b = r.querySelector('.js-round-b').value.trim();
                 var tie = r.querySelector('.js-round-tie'), out = r.querySelector('.js-round-winner'), w = 0;
+                var dec = r.querySelector('.js-round-dec'), byDecision = dec && dec.value !== 'points';
                 r.classList.toggle('opacity-50', done);
-                tie.classList.toggle('d-none', !(a !== '' && b !== '' && +a === +b));
-                if (a !== '' && b !== '') { w = +a > +b ? 1 : (+b > +a ? 2 : +tie.value); }
-                if ((a === '') !== (b === '') || (a !== '' && b !== '' && !w)) { ok = false; } // manche incomplète ou égalité sans vainqueur
+                // Vainqueur à désigner : égalité aux points, ou manche gagnée autrement (PTG, PUN…).
+                tie.classList.toggle('d-none', !(byDecision || (a !== '' && b !== '' && +a === +b)));
+                if (byDecision) { w = +tie.value; }
+                else if (a !== '' && b !== '') { w = +a > +b ? 1 : (+b > +a ? 2 : +tie.value); }
+                if (byDecision ? !w : ((a === '') !== (b === '') || (a !== '' && b !== '' && !w))) { ok = false; } // vainqueur manquant ou manche incomplète
                 if (done && (a !== '' || b !== '')) { ok = false; } // manche jouée après la victoire
-                out.textContent = w ? '→ ' + corners[w] : '';
+                out.textContent = w ? '→ ' + corners[w] + (byDecision ? ' (' + dec.selectedOptions[0].textContent + ')' : '') : '';
+                if (done && byDecision) { ok = false; } // manche après la victoire
                 if (w && !done) { wins[w]++; done = wins[w] >= toWin; }
             });
             var winner = wins[1] >= toWin ? 1 : (wins[2] >= toWin ? 2 : 0);

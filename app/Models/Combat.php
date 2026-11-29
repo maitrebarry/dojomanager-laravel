@@ -104,7 +104,13 @@ class Combat extends Model
         $label = $decision ? ($long ? $decision['label'] : ($decision['short'] ?: $decision['label'])) : '';
 
         // Version longue : détail des manches (« 2-1 (5-3, 2-4, 6-1) »).
-        $rounds = $long && $this->manches ? '(' . implode(', ', array_map(fn ($m) => $m[0] . '-' . $m[1], $this->manches)) . ')' : '';
+        $roundText = function ($m) use ($profile) {
+            $points = $m[0] !== null && $m[1] !== null ? $m[0] . '-' . $m[1] : '';
+            $decision = isset($m[3]) ? ($profile['round_decisions'][$m[3]]['short'] ?? $m[3]) : '';
+
+            return trim($points . ' ' . $decision) ?: '?';
+        };
+        $rounds = $long && $this->manches ? '(' . implode(', ', array_map($roundText, $this->manches)) . ')' : '';
 
         return implode(' · ', array_filter([trim(trim((string) $this->score) . ' ' . $rounds), $label]));
     }

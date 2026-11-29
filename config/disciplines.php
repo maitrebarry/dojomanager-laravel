@@ -33,6 +33,14 @@ return [
         'rounds_to_win' => 2, // chaque manche a un vainqueur ; le premier à 2 manches gagne
         'score_example' => '2-1',
         'chrono' => ['round' => 120, 'rest' => 60, 'rounds' => 3], // 3 manches de 2 min, 1 min de repos
+        // Décisions d'une manche (World Taekwondo) ; « points » = au score de la manche.
+        'round_decisions' => [
+            'points' => ['label' => 'Aux points (PTF)', 'short' => ''],
+            'ecart' => ['label' => 'Écart de points (PTG)', 'short' => 'PTG'],
+            'point_or' => ['label' => 'Point en or (GDP)', 'short' => 'GDP'],
+            'superiorite' => ['label' => 'Supériorité (SUP)', 'short' => 'SUP'],
+            'penalites' => ['label' => 'Gam-jeom (PUN)', 'short' => 'PUN'],
+        ],
         // Décisions officielles (World Taekwondo) ; « points » = victoire aux manches.
         'decisions' => [
             'points' => ['label' => 'Aux points (manches)', 'short' => ''],
