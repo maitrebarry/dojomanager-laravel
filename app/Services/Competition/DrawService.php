@@ -237,6 +237,45 @@ class DrawService
     }
 
     /** Un tirage validé n'est déverrouillable que tant qu'aucun résultat n'est saisi. */
+    /**
+     * Retire d'un tableau validé un athlète mal classé qui n'a pas encore combattu : son
+     * adversaire du combat non joué passe au tour suivant sans combat (comme un exempt) ;
+     * les combats déjà joués ne changent pas. Refusé s'il a déjà combattu, si son adversaire
+     * n'est pas encore connu, ou en demi-finale avec match pour la 3e place.
+     */
+    public function withdrawFromBracket(CompetitionCategory $category, \App\Models\CompetitionAthlete $athlete): void
+    {
+        $fights = $category->combats()->get()->filter(fn ($f) => $f->athlete1_id === $athlete->id || $f->athlete2_id === $athlete->id);
+        if ($fights->contains(fn ($f) => !$f->exempt && $f->vainqueur_athlete_id)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => __('messages.competitions.withdraw_played', ['name' => $athlete->fullName()])]);
+        }
+        $pending = $fights->first(fn ($f) => !$f->exempt && !$f->vainqueur_athlete_id);
+        $opponent = $pending ? ($pending->athlete1_id === $athlete->id ? $pending->athlete2_id : $pending->athlete1_id) : null;
+        if (!$pending || !$opponent) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => __('messages.competitions.withdraw_opponent_unknown', ['name' => $athlete->fullName()])]);
+        }
+        if ($this->thirdPlaceFor($pending)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => __('messages.competitions.withdraw_third_place', ['name' => $athlete->fullName()])]);
+        }
+
+        DB::transaction(function () use ($fights, $pending, $athlete, $opponent) {
+            // Tour précédent passé sans combat (exempt) : il en disparaît aussi.
+            foreach ($fights->filter(fn ($f) => $f->exempt && $f->id !== $pending->id) as $bye) {
+                $bye->update([
+                    $bye->athlete1_id === $athlete->id ? 'athlete1_id' : 'athlete2_id' => null,
+                    'vainqueur_athlete_id' => $bye->vainqueur_athlete_id === $athlete->id ? null : $bye->vainqueur_athlete_id,
+                ]);
+            }
+            // Son combat devient « sans combat » : l'adversaire gagne et passe au tour suivant.
+            $pending->update([
+                $pending->athlete1_id === $athlete->id ? 'athlete1_id' : 'athlete2_id' => null,
+                'exempt' => true, 'vainqueur_athlete_id' => $opponent,
+                'score' => null, 'decision' => null, 'manches' => null, 'joue_at' => null,
+            ]);
+            $this->nextCombat($pending)?->update([$pending->position % 2 === 0 ? 'athlete1_id' : 'athlete2_id' => $opponent]);
+        });
+    }
+
     public function hasResults(CompetitionCategory $category): bool
     {
         return $category->combats()->where('exempt', false)->whereNotNull('vainqueur_athlete_id')->exists();

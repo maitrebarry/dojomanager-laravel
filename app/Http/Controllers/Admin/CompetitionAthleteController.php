@@ -170,23 +170,37 @@ class CompetitionAthleteController extends Controller
         if ($old?->tirage_valide && $data['category_id'] && (int) $data['category_id'] !== $old->id) {
             $new = $competition->categories()->find($data['category_id']);
             $labels = CompetitionController::categoryLabels($competition->load('categories'));
-            foreach (array_filter([$old, $new]) as $category) {
-                if ($this->draws->hasResults($category)) {
-                    throw ValidationException::withMessages(['category_id' => __('messages.competitions.move_has_results', ['category' => $labels[$category->id] ?? ''])]);
-                }
+            $notes = [];
+
+            if ($this->draws->hasResults($old)) {
+                // Des combats sont joués : on le retire seulement du tableau (son adversaire passe
+                // sans combat), le tirage de l'ancienne catégorie et ses résultats restent.
+                $this->draws->withdrawFromBracket($old, $athlete);
+                $notes[] = __('messages.competitions.withdrawn', ['name' => $athlete->fullName(), 'category' => $labels[$old->id] ?? '']);
+            } else {
+                $old->update(['tirage_valide' => false]); // aucun combat joué : tirage refait
+                $this->draws->beforeChange($old->fresh());
             }
-            foreach (array_filter([$old, $new]) as $category) {
-                if ($category->tirage_valide) {
-                    $category->update(['tirage_valide' => false]); // déverrouillé pour refaire le tirage
+
+            if ($new->tirage_valide && $this->draws->hasResults($new)) {
+                // Combats déjà joués dans la nouvelle catégorie : on ne peut plus l'y insérer.
+                $athlete->category_id = null;
+                $notes[] = __('messages.competitions.move_target_played', ['name' => $athlete->fullName(), 'category' => $labels[$new->id] ?? '']);
+            } else {
+                if ($new->tirage_valide) {
+                    $new->update(['tirage_valide' => false]);
                 }
-                $this->draws->beforeChange($category->fresh());
+                $this->draws->beforeChange($new->fresh());
+                $athlete->category_id = $new->id;
+                $notes[] = $this->draws->hasResults($old)
+                    ? __('messages.competitions.athlete_moved_to', ['name' => $athlete->fullName(), 'to' => $labels[$new->id] ?? ''])
+                    : __('messages.competitions.athlete_moved', ['name' => $athlete->fullName(), 'from' => $labels[$old->id] ?? '', 'to' => $labels[$new->id] ?? '']);
             }
-            $athlete->category_id = $new->id;
             $athlete->save();
             ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
-                description: 'Athlète déplacé (tirage validé) : ' . $athlete->fullName() . ' de ' . ($labels[$old->id] ?? '') . ' vers ' . ($labels[$new->id] ?? '') . ' — ' . $competition->nom);
+                description: 'Athlète déplacé (tirage validé) : ' . $athlete->fullName() . ' de ' . ($labels[$old->id] ?? '') . ' vers ' . ($athlete->category_id ? ($labels[$new->id] ?? '') : 'non classé') . ' — ' . $competition->nom);
 
-            return $this->backToList($competition, __('messages.competitions.athlete_moved', ['name' => $athlete->fullName(), 'from' => $labels[$old->id] ?? '', 'to' => $labels[$new->id] ?? '']));
+            return $this->backToList($competition, implode(' ', $notes));
         }
 
         // Tirage validé : correction (poids mal saisi, nom, club…) sans toucher au tableau.
