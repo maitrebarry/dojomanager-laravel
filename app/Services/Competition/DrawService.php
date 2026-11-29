@@ -151,6 +151,7 @@ class DrawService
             $combat->update([
                 'decision' => $decision && $decision !== 'points' ? $decision : null,
                 'manches' => $manches ?: null,
+                'manches_saisie' => null, // notes en cours : devenues le résultat
                 'vainqueur_athlete_id' => $winnerId,
                 'score' => $score !== null && trim($score) !== '' ? trim($score) : null,
                 'joue_at' => $combat->joue_at ?? now(), // heure du combat, gardée si on corrige le score
@@ -170,7 +171,7 @@ class DrawService
 
         $side = $combat->position % 2 === 0 ? 'athlete1_id' : 'athlete2_id';
         DB::transaction(function () use ($combat, $next, $third, $side) {
-            $combat->update(['vainqueur_athlete_id' => null, 'score' => null, 'decision' => null, 'manches' => null, 'joue_at' => null]);
+            $combat->update(['vainqueur_athlete_id' => null, 'score' => null, 'decision' => null, 'manches' => null, 'manches_saisie' => null, 'joue_at' => null]);
             $next?->update([$side => null]);
             $third?->update([$side => null]);
         });
@@ -270,7 +271,7 @@ class DrawService
             $pending->update([
                 $pending->athlete1_id === $athlete->id ? 'athlete1_id' : 'athlete2_id' => null,
                 'exempt' => true, 'vainqueur_athlete_id' => $opponent,
-                'score' => null, 'decision' => null, 'manches' => null, 'joue_at' => null,
+                'score' => null, 'decision' => null, 'manches' => null, 'manches_saisie' => null, 'joue_at' => null,
             ]);
             $this->nextCombat($pending)?->update([$pending->position % 2 === 0 ? 'athlete1_id' : 'athlete2_id' => $opponent]);
         });

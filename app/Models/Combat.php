@@ -28,11 +28,13 @@ class Combat extends Model
         'score',
         'decision',
         'manches',
+        'manches_saisie',
         'joue_at',
     ];
 
     protected $casts = [
         'manches' => 'array',
+        'manches_saisie' => 'array',
         'exempt' => 'boolean',
         'troisieme_place' => 'boolean',
         'joue_at' => 'datetime',

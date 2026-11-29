@@ -204,6 +204,7 @@ Route::middleware('auth')->group(function () {
             Route::post('categories/{category}/tirage/deverrouiller', [CompetitionDrawController::class, 'unlock'])->name('draw.unlock');
             Route::delete('categories/{category}/tirage', [CompetitionDrawController::class, 'cancel'])->name('draw.cancel');
             Route::post('combats/{combat}/resultat', [CompetitionDrawController::class, 'result'])->name('fights.result');
+            Route::post('combats/{combat}/manches-en-cours', [CompetitionDrawController::class, 'roundsDraft'])->name('fights.rounds-draft');
             Route::delete('combats/{combat}/resultat', [CompetitionDrawController::class, 'clearResult'])->name('fights.clear');
             Route::get('tirage/etat', [CompetitionDrawController::class, 'liveState'])->name('draw.state');
             Route::get('categories/{category}/carte', [CompetitionDrawController::class, 'card'])->name('draw.card');

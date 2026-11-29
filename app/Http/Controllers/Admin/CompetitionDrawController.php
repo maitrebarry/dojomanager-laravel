@@ -374,6 +374,45 @@ class CompetitionDrawController extends Controller
     }
 
     /**
+     * Notes par manche en cours (combat pas encore gagné), envoyées à chaque frappe : gardées
+     * sur le combat pour que les autres postes les voient. Renvoie l'empreinte de la catégorie
+     * avant et après, pour que le poste qui écrit ne recharge pas sa propre carte.
+     */
+    public function roundsDraft(Request $request, Competition $competition, Combat $combat): JsonResponse
+    {
+        $this->guardScope($competition);
+        $profile = $competition->profile();
+        $data = $request->validate([
+            'manches' => ['nullable', 'array', 'max:9'],
+            'manches.*.1' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'manches.*.2' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'manches.*.gagnant' => ['nullable', Rule::in(['1', '2'])],
+            'manches.*.decision' => ['nullable', Rule::in(array_keys($profile['round_decisions']))],
+        ]);
+        $before = LiveState::versions($competition)[$combat->category_id] ?? null;
+        if ($combat->vainqueur_athlete_id || $combat->exempt) {
+            return response()->json(['ignored' => true, 'before' => $before, 'version' => $before]);
+        }
+
+        $rounds = [];
+        foreach ($data['manches'] ?? [] as $n => $m) {
+            $row = array_filter([
+                '1' => $m[1] ?? null, '2' => $m[2] ?? null, 'gagnant' => $m['gagnant'] ?? null,
+                'decision' => ($m['decision'] ?? 'points') === 'points' ? null : $m['decision'],
+            ], fn ($v) => $v !== null && $v !== '');
+            if ($row) {
+                $rounds[(int) $n] = $row;
+            }
+        }
+        $combat->manches_saisie = $rounds ?: null;
+        if ($combat->isDirty('manches_saisie')) {
+            $combat->save();
+        }
+
+        return response()->json(['before' => $before, 'version' => LiveState::versions($competition)[$combat->category_id] ?? null]);
+    }
+
+    /**
      * Manches saisies note par note → [[points coin 1, points coin 2, vainqueur], …].
      * Égalité dans une manche : le vainqueur de la manche est demandé. Le combat doit être
      * gagné (premier à « rounds_to_win » manches), sans manche jouée après.

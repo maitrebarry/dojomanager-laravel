@@ -227,12 +227,17 @@
         }
 
         function send(form) {
+            // Grille de manches repliée : ses cases ne sont pas envoyées (score seul).
+            var hidden = form.id ? document.querySelectorAll('.js-rounds.d-none [form="' + form.id + '"]') : [];
+            hidden.forEach(function (i) { i.disabled = true; });
+            var body = new FormData(form);
+            hidden.forEach(function (i) { i.disabled = false; });
             var buttons = form.querySelectorAll('button');
             buttons.forEach(function (b) { b.disabled = true; });
             fetch(form.action, {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
-                body: new FormData(form)
+                body: body
             }).then(function (response) {
                 return response.json().then(function (data) { return { ok: response.ok, data: data }; });
             }).then(function (result) {
@@ -282,12 +287,26 @@
         // de chaque manche puis du combat (premier à « rounds_to_win » manches).
         var corners = { 1: @js($profile['corners'][1]['short']), 2: @js($profile['corners'][2]['short']) };
         document.addEventListener('click', function (event) {
+            // Modifier un combat joué : ligne de modification sous le combat.
+            var edit = event.target.closest && event.target.closest('.js-edit-toggle');
+            if (edit) {
+                var editRow = document.getElementById('modifier-' + edit.dataset.combat);
+                var grid = document.getElementById('modifier-manches-' + edit.dataset.combat);
+                editRow.classList.toggle('d-none');
+                if (editRow.classList.contains('d-none')) {
+                    if (grid) { grid.classList.add('d-none'); }
+                } else {
+                    if (grid && grid.querySelector('.js-round-a').value !== '') { grid.classList.remove('d-none'); updateRounds(grid, false); }
+                    editRow.querySelector('input[name="score"]').focus();
+                }
+                return;
+            }
             var toggle = event.target.closest && event.target.closest('.js-rounds-toggle');
             if (!toggle) { return; }
-            var row = document.getElementById('manches-' + toggle.dataset.combat);
+            var row = document.getElementById(toggle.dataset.target || 'manches-' + toggle.dataset.combat);
             row.classList.toggle('d-none');
             toggle.textContent = (row.classList.contains('d-none') ? '▸ ' : '▾ ') + toggle.textContent.replace(/^[▸▾]\s*/, '');
-            if (!row.classList.contains('d-none')) { row.querySelector('.js-round-a').focus(); }
+            if (!row.classList.contains('d-none')) { updateRounds(row, false); row.querySelector('.js-round-a').focus(); }
         });
         // Notes gardées sur l'appareil tant qu'elles ne sont pas enregistrées (combat → champs).
         var roundDrafts = (function () {
@@ -304,7 +323,8 @@
                 remove: function (combatId) { var all = read(); delete all['manches-' + combatId]; write(all); },
                 restore: function (root) {
                     var all = read();
-                    (root || document).querySelectorAll('.js-rounds').forEach(function (row) {
+                    (root || document).querySelectorAll('.js-rounds:not([data-edit])').forEach(function (row) {
+                        if (row.dataset.shared === '1') { updateRounds(row, false); return; } // notes du serveur : elles priment
                         var values = all[row.id];
                         if (!values) { return; }
                         row.querySelectorAll('input, select').forEach(function (i) { if (values[i.name] !== undefined) { i.value = values[i.name]; } });
@@ -354,8 +374,33 @@
             // Case retirée de la page (carte remplacée après l'enregistrement) : on ignore son
             // dernier « change », sinon le brouillon effacé serait réécrit.
             if (!row || !row.isConnected) { return; }
+            if (row.dataset.edit) { updateRounds(row, false); return; } // modification : on enregistre à la main
             roundDrafts.save(row);
             updateRounds(row, true);
+            shareRounds(row);
+        }
+
+        // Chaque note est envoyée au serveur (0,6 s après la dernière frappe) : les autres postes
+        // voient la manche 1 dès qu'elle est notée, sans attendre la fin du combat.
+        function shareRounds(row) {
+            clearTimeout(row._shareTimer);
+            row._shareTimer = setTimeout(function () {
+                row._shareTimer = null;
+                if (!row.isConnected) { return; }
+                var body = new FormData();
+                body.append('_token', @js(csrf_token()));
+                row.querySelectorAll('input, select').forEach(function (i) { body.append(i.name, i.value); });
+                row._sharing = true;
+                fetch(row.dataset.draftUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: body })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (data) {
+                        var card = row.closest('.js-category-card');
+                        // Seule notre écriture a changé la catégorie : pas besoin de recharger notre carte.
+                        if (data && card && live.versions[card.dataset.category] === data.before) { live.versions[card.dataset.category] = data.version; }
+                    })
+                    .catch(function () {})
+                    .then(function () { row._sharing = false; });
+            }, 600);
         }
         document.addEventListener('input', onRoundsInput);
         document.addEventListener('change', onRoundsInput);
@@ -380,14 +425,16 @@
         // (case active, enregistrement automatique en attente, « Autre victoire » choisie)
         // attend que la saisie soit finie.
         var live = { versions: @json(\App\Services\Competition\LiveState::versions($competition)), busy: false, notice: false };
-        var LIVE_DELAY = 6000;
+        var LIVE_DELAY = 3000;
         function cardBusy(card) {
             if (card.contains(document.activeElement)) { return true; }
+            if (card.querySelector('.js-edit-row:not(.d-none)')) { return true; } // modification d'un combat en cours
             if (document.querySelector('.swal2-container')) { return true; }
             var waiting = Array.prototype.some.call(card.querySelectorAll('.js-rounds'), function (r) { return r._autoSave && r.textContent.indexOf(@js(__('messages.competitions.rounds_autosave'))) !== -1; });
             var decided = Array.prototype.some.call(card.querySelectorAll('.js-decision'), function (d) { return d.value && d.value !== 'points'; });
             var sending = card.querySelector('.js-result-form button:disabled');
-            return waiting || decided || !!sending;
+            var sharing = Array.prototype.some.call(card.querySelectorAll('.js-rounds'), function (r) { return r._shareTimer || r._sharing; });
+            return waiting || decided || sharing || !!sending;
         }
         function refreshCard(id) {
             return fetch(@js(route('admin.competitions.draw.card', [$competition, '__ID__'])).replace('__ID__', id), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
