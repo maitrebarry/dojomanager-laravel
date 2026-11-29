@@ -164,6 +164,24 @@ class CompetitionAthleteController extends Controller
 
         $old = $athlete->category;
         $athlete->fill($data);
+
+        // Tirage validé : correction (poids mal saisi, nom, club…) sans toucher au tableau.
+        // L'athlète garde sa catégorie et sa place ; s'il devrait être ailleurs, on le signale.
+        if ($old?->tirage_valide && (!$data['category_id'] || (int) $data['category_id'] === $old->id)) {
+            $fits = $athlete->poids !== null ? (new CategoryAssigner($competition))->categoryFor($athlete) : $old;
+            $athlete->category_id = $old->id;
+            $athlete->save();
+            ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
+                description: 'Correction (tirage validé) : ' . $athlete->fullName() . ($athlete->wasChanged('poids') ? ', poids ' . $athlete->poids . ' kg' : '') . ' — ' . $competition->nom);
+            $warnings = [];
+            if ($fits && $fits->id !== $old->id) {
+                $labels = CompetitionController::categoryLabels($competition->load('categories'));
+                $warnings[] = __('messages.competitions.corrected_other_category', ['name' => $athlete->fullName(), 'fits' => $labels[$fits->id] ?? '', 'category' => $labels[$old->id] ?? '']);
+            }
+
+            return $this->backToList($competition, __('messages.competitions.athlete_corrected'), $warnings);
+        }
+
         // Catégorie laissée vide : rangement automatique selon le poids, le sexe et l'âge.
         $new = $data['category_id']
             ? $competition->categories()->find($data['category_id'])
@@ -380,8 +398,13 @@ class CompetitionAthleteController extends Controller
 
         // Rangement à nouveau (le club compte pour la séparation des clubs au tirage).
         $old = $athlete->category;
+        if ($old?->tirage_valide) {
+            $athlete->save(); // correction : la catégorie et la place dans le tableau validé sont gardées
+
+            return $this->athleteRow($competition, $athlete->fresh(), null);
+        }
         $new = $athlete->poids !== null ? (new CategoryAssigner($competition))->categoryFor($athlete) : $old;
-        if ($old?->tirage_valide || ($new?->id !== $old?->id && $new?->tirage_valide)) {
+        if ($new?->id !== $old?->id && $new?->tirage_valide) {
             throw ValidationException::withMessages(['naissance' => __('messages.competitions.weighed_locked', ['names' => $athlete->fullName()])]);
         }
         $this->draws->beforeChange($old);
@@ -462,7 +485,8 @@ class CompetitionAthleteController extends Controller
         $saved = 0;
         $invalid = [];
         $locked = [];
-        $status = []; // id => saved | invalid | locked | unchanged | cleared (pour l'enregistrement automatique)
+        $status = []; // id => saved | corrected | invalid | locked | unchanged (pour l'enregistrement automatique)
+        $corrected = []; // id => avertissement : le poids corrigé irait dans une autre catégorie
 
         foreach ($athletes as $athlete) {
             $raw = str_replace([',', ' ', 'kg'], ['.', '', ''], trim((string) $request->input('poids.' . $athlete->id)));
@@ -479,7 +503,19 @@ class CompetitionAthleteController extends Controller
             $old = $athlete->category;
             $athlete->poids = (float) $raw;
             $new = $assigner->categoryFor($athlete);
-            if ($old?->tirage_valide || $new?->tirage_valide) {
+            if ($old?->tirage_valide) {
+                // Tirage validé : le poids est corrigé, l'athlète garde sa catégorie et sa place.
+                $athlete->save();
+                $saved++;
+                $status[$athlete->id] = 'corrected';
+                if ($new?->id !== $old->id) {
+                    $corrected[$athlete->id] = __('messages.competitions.corrected_other_category', ['name' => $athlete->fullName(),
+                        'fits' => $new ? (CompetitionController::categoryLabels($competition->load('categories'))[$new->id] ?? '') : __('messages.competitions.unclassified'),
+                        'category' => CompetitionController::categoryLabels($competition->load('categories'))[$old->id] ?? '']);
+                }
+                continue;
+            }
+            if ($new?->tirage_valide) {
                 $locked[] = $athlete->fullName();
                 $status[$athlete->id] = 'locked';
                 continue;
@@ -509,6 +545,7 @@ class CompetitionAthleteController extends Controller
                 'message' => match ($status[$a->id]) {
                     'invalid' => __('messages.competitions.weighed_invalid', ['names' => $a->fullName()]),
                     'locked' => __('messages.competitions.weighed_locked', ['names' => $a->fullName()]),
+                    'corrected' => $corrected[$a->id] ?? null,
                     default => null,
                 },
             ])->values();
@@ -524,6 +561,9 @@ class CompetitionAthleteController extends Controller
         }
         if ($locked) {
             $warnings[] = __('messages.competitions.weighed_locked', ['names' => implode(', ', $locked)]);
+        }
+        foreach ($corrected as $warning) {
+            $warnings[] = $warning;
         }
         if ($redraw) {
             $warnings[] = $redraw; // tirages provisoires refaits avec les nouveaux poids

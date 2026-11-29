@@ -228,7 +228,8 @@
                     if (!res.ok) { throw new Error(res.d.message || ''); }
                     var r = (res.d.rows || [])[0];
                     row.classList.remove('weigh-saved', 'weigh-error');
-                    if (r && (r.status === 'saved' || r.status === 'unchanged')) {
+                    if (r && (r.status === 'saved' || r.status === 'unchanged' || r.status === 'corrected')) {
+                        if (r.message) { toast('warning', r.message); } // poids corrigé : il irait dans une autre catégorie
                         input.value = r.poids; input.dataset.saved = r.poids;
                         row.dataset.missing = r.poids ? '0' : '1';
                         row.classList.add('weigh-saved', 'weigh-keep'); // reste visible jusqu'au prochain filtrage

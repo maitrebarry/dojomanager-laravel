@@ -201,6 +201,7 @@
 
         document.addEventListener('tirage:card-updated', function (event) {
             drafts.restore(document.getElementById('categorie-' + event.detail.category));
+            roundDrafts.restore(document.getElementById('categorie-' + event.detail.category));
             applyFilter();
         });
 
@@ -234,10 +235,15 @@
                     buttons.forEach(function (b) { b.disabled = false; });
                     return;
                 }
+                // Avant de remplacer la carte : relâcher la case active (son dernier « change » part
+                // maintenant) et arrêter les enregistrements automatiques en attente.
+                var oldCard = document.getElementById('categorie-' + data.category);
+                if (document.activeElement && oldCard && oldCard.contains(document.activeElement)) { document.activeElement.blur(); }
+                if (oldCard) { oldCard.querySelectorAll('.js-rounds').forEach(function (r) { clearTimeout(r._autoSave); }); }
                 var holder = document.createElement('div');
                 holder.innerHTML = data.card.trim();
                 var combat = (form.querySelector('.js-score') || {}).dataset;
-                if (combat && combat.combat) { drafts.remove(combat.combat); }
+                if (combat && combat.combat) { drafts.remove(combat.combat); roundDrafts.remove(combat.combat); }
                 document.getElementById('categorie-' + data.category).replaceWith(holder.firstElementChild);
                 document.getElementById('medals').innerHTML = data.medals;
                 document.dispatchEvent(new CustomEvent('tirage:card-updated', { detail: { category: data.category } }));
@@ -274,22 +280,85 @@
             toggle.textContent = (row.classList.contains('d-none') ? '▸ ' : '▾ ') + toggle.textContent.replace(/^[▸▾]\s*/, '');
             if (!row.classList.contains('d-none')) { row.querySelector('.js-round-a').focus(); }
         });
-        function updateRounds(row) {
-            var toWin = +row.dataset.toWin, wins = { 1: 0, 2: 0 }, done = false;
+        // Notes gardées sur l'appareil tant qu'elles ne sont pas enregistrées (combat → champs).
+        var roundDrafts = (function () {
+            var KEY = 'tirage.rounds.' + competitionId;
+            var read = function () { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+            var write = function (all) { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
+            return {
+                save: function (row) {
+                    var all = read(), values = {}, any = false;
+                    row.querySelectorAll('input, select').forEach(function (i) { if (i.value) { values[i.name] = i.value; any = true; } });
+                    if (any) { all[row.id] = values; } else { delete all[row.id]; }
+                    write(all);
+                },
+                remove: function (combatId) { var all = read(); delete all['manches-' + combatId]; write(all); },
+                restore: function (root) {
+                    var all = read();
+                    (root || document).querySelectorAll('.js-rounds').forEach(function (row) {
+                        var values = all[row.id];
+                        if (!values) { return; }
+                        row.querySelectorAll('input, select').forEach(function (i) { if (values[i.name] !== undefined) { i.value = values[i.name]; } });
+                        row.classList.remove('d-none');
+                        updateRounds(row, false);
+                    });
+                }
+            };
+        })();
+
+        // Calcul en direct ; quand les notes désignent un vainqueur (et rien n'est incomplet),
+        // le résultat s'enregistre tout seul après 2 s sans frappe (le temps de finir un nombre).
+        var AUTO_DELAY = 2000;
+        function updateRounds(row, autoSave) {
+            var toWin = +row.dataset.toWin, wins = { 1: 0, 2: 0 }, done = false, ok = true;
             row.querySelectorAll('.js-round').forEach(function (r) {
                 var a = r.querySelector('.js-round-a').value.trim(), b = r.querySelector('.js-round-b').value.trim();
                 var tie = r.querySelector('.js-round-tie'), out = r.querySelector('.js-round-winner'), w = 0;
                 r.classList.toggle('opacity-50', done);
                 tie.classList.toggle('d-none', !(a !== '' && b !== '' && +a === +b));
                 if (a !== '' && b !== '') { w = +a > +b ? 1 : (+b > +a ? 2 : +tie.value); }
+                if ((a === '') !== (b === '') || (a !== '' && b !== '' && !w)) { ok = false; } // manche incomplète ou égalité sans vainqueur
+                if (done && (a !== '' || b !== '')) { ok = false; } // manche jouée après la victoire
                 out.textContent = w ? '→ ' + corners[w] : '';
                 if (w && !done) { wins[w]++; done = wins[w] >= toWin; }
             });
             var winner = wins[1] >= toWin ? 1 : (wins[2] >= toWin ? 2 : 0);
-            row.querySelector('.js-rounds-summary').textContent = (wins[1] || wins[2]) ? wins[1] + '-' + wins[2] + (winner ? ' : ' + corners[winner] + ' gagne' : '') : '';
+            var summary = row.querySelector('.js-rounds-summary');
+            summary.textContent = (wins[1] || wins[2]) ? wins[1] + '-' + wins[2] + (winner ? ' : ' + corners[winner] + ' gagne' : '') : '';
+            clearTimeout(row._autoSave);
+            if (autoSave !== false && winner && ok) {
+                summary.textContent += ' — ' + @js(__('messages.competitions.rounds_autosave'));
+                row._autoSave = setTimeout(function () {
+                    var save = row.querySelector('.js-rounds-save');
+                    if (!row.isConnected || !save || !save.form) { return; }
+                    save.form.vainqueur.value = '';
+                    save.form.requestSubmit ? save.form.requestSubmit(save) : save.click();
+                }, AUTO_DELAY);
+            }
         }
-        document.addEventListener('input', function (e) { var row = e.target.closest && e.target.closest('.js-rounds'); if (row) { updateRounds(row); } });
-        document.addEventListener('change', function (e) { var row = e.target.closest && e.target.closest('.js-rounds'); if (row) { updateRounds(row); } });
+        function onRoundsInput(e) {
+            var row = e.target.closest && e.target.closest('.js-rounds');
+            // Case retirée de la page (carte remplacée après l'enregistrement) : on ignore son
+            // dernier « change », sinon le brouillon effacé serait réécrit.
+            if (!row || !row.isConnected) { return; }
+            roundDrafts.save(row);
+            updateRounds(row, true);
+        }
+        document.addEventListener('input', onRoundsInput);
+        document.addEventListener('change', onRoundsInput);
+
+        // Clavier numérique de la tablette : la case touchée remonte au-dessus du clavier.
+        function keepVisible(el) { if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+        document.addEventListener('focusin', function (e) {
+            if (e.target.closest && e.target.closest('.js-rounds, .js-result-form')) { setTimeout(function () { keepVisible(e.target); }, 350); }
+        });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', function () {
+                var el = document.activeElement;
+                if (el && el.closest && el.closest('.js-rounds, .js-result-form')) { keepVisible(el); }
+            });
+        }
+        roundDrafts.restore(); // notes tapées avant de quitter la page
 
         document.addEventListener('keydown', function (event) {
             // Entrée dans une note de manche : case suivante (pas d'envoi).

@@ -116,7 +116,7 @@
 
 {{-- Liste par catégorie --}}
 @php
-    $sections = $categories->filter(fn ($c) => isset($byCategory[$c->id]))->map(fn ($c) => ['id' => $c->id, 'label' => $categoryLabels[$c->id], 'athletes' => $byCategory[$c->id], 'locked' => $c->tirage_valide]);
+    $sections = $categories->filter(fn ($c) => isset($byCategory[$c->id]))->map(fn ($c) => ['id' => $c->id, 'label' => $categoryLabels[$c->id], 'athletes' => $byCategory[$c->id], 'locked' => $c->tirage_valide, 'group' => $c->groupKey()]);
     if ($unclassified->isNotEmpty()) {
         $sections->prepend(['id' => 0, 'label' => __('messages.competitions.unclassified'), 'athletes' => $unclassified, 'locked' => false, 'help' => __('messages.competitions.unclassified_help')]);
     }
@@ -142,6 +142,26 @@
     </div>
 @endif
 
+{{-- Filtres de la liste : groupe, catégorie, nom / club. Gardés sur l'appareil. --}}
+@if($competition->athletes->isNotEmpty())
+    <div class="card border-0 shadow-sm mb-2">
+        <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+            <i class="fas fa-filter text-muted"></i>
+            <select class="form-select form-select-sm w-auto" id="athFilterGroup">
+                <option value="">{{ __('messages.competitions.weigh_all_groups') }}</option>
+                @foreach($groups as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+            </select>
+            <select class="form-select form-select-sm w-auto" id="athFilterSection">
+                <option value="">{{ __('messages.competitions.filter_all_categories') }}</option>
+                @foreach($sections as $i => $section)<option value="{{ $loop->index }}">{{ $section['label'] }} ({{ $section['athletes']->count() }})</option>@endforeach
+            </select>
+            <input type="search" class="form-control form-control-sm w-auto" id="athFilterText" placeholder="{{ __('messages.competitions.weigh_search') }}">
+            <button type="button" class="btn btn-sm btn-light" id="athFilterClear">{{ __('messages.competitions.filter_clear') }}</button>
+            <span class="small text-muted ms-auto" id="athFilterCount"></span>
+        </div>
+    </div>
+@endif
+
 <div class="card border-0 shadow-sm">
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0" id="athletesTable">
@@ -160,7 +180,7 @@
             </thead>
             <tbody>
                 @forelse($sections as $section)
-                    <tr class="{{ $section['id'] ? 'table-secondary' : 'table-warning' }}">
+                    <tr class="{{ $section['id'] ? 'table-secondary' : 'table-warning' }} js-section-row" data-section="{{ $loop->index }}">
                         <td>
                             @unless($section['locked'])
                                 <input type="checkbox" class="form-check-input section-check" data-section="{{ $loop->index }}" title="{{ __('messages.competitions.select_section') }}">
@@ -184,7 +204,7 @@
                                 'club' => $a->club, 'tete_de_serie' => $a->tete_de_serie, 'category_id' => $a->category_id,
                             ];
                         @endphp
-                        <tr>
+                        <tr class="js-athlete-row" data-section="{{ $loop->parent->index }}" data-group="{{ $section['group'] ?? $a->groupe }}" data-search="{{ mb_strtolower($a->prenom . ' ' . $a->nom . ' ' . $a->club) }}">
                             <td>
                                 @unless($section['locked'])
                                     <input type="checkbox" class="form-check-input athlete-check" name="ids[]" value="{{ $a->id }}" form="bulkDeleteForm" data-section="{{ $loop->parent->index }}">
@@ -198,19 +218,21 @@
                             <td class="text-end">{{ $a->poids !== null ? \App\Models\CompetitionCategory::formatKg((float) $a->poids) : '-' }}</td>
                             <td class="text-center">{{ $a->tete_de_serie ?? '' }}</td>
                             <td class="text-end">
-                                @unless($section['locked'])
-                                    <div class="btn-group btn-group-sm">
-                                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editAthlete"
-                                            data-action="{{ route('admin.competitions.athletes.update', [$competition, $a]) }}"
-                                            data-athlete="{{ json_encode($editData) }}">
-                                            <i class="fas fa-edit"></i>
-                                        </button>
+                                <div class="btn-group btn-group-sm">
+                                    {{-- Tirage validé : correction seulement (poids mal saisi, nom…), catégorie et place gardées. --}}
+                                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editAthlete"
+                                        data-action="{{ route('admin.competitions.athletes.update', [$competition, $a]) }}"
+                                        data-athlete="{{ json_encode($editData) }}" data-locked="{{ $section['locked'] ? 1 : 0 }}"
+                                        title="{{ $section['locked'] ? __('messages.competitions.correct_locked') : '' }}">
+                                        <i class="fas {{ $section['locked'] ? 'fa-pen-to-square' : 'fa-edit' }}"></i>
+                                    </button>
+                                    @unless($section['locked'])
                                         <form method="POST" action="{{ route('admin.competitions.athletes.destroy', [$competition, $a]) }}" onsubmit="return dojoConfirmDelete(this, @js(__('messages.competitions.delete_athlete_confirm')))">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-outline-danger btn-sm"><i class="fas fa-trash"></i></button>
                                         </form>
-                                    </div>
-                                @endunless
+                                    @endunless
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -232,6 +254,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body row g-2">
+                <div class="col-12 d-none" id="editLockedNote"><div class="alert alert-warning small mb-1"><i class="fas fa-lock me-1"></i> {{ __('messages.competitions.correct_locked_note') }}</div></div>
                 @include('admin.competitions.tabs._athlete_fields', ['athlete' => null, 'withCategory' => true])
             </div>
             <div class="modal-footer">
@@ -252,7 +275,37 @@
             var field = form.querySelector('[name="' + key + '"]');
             if (field) { field.value = data[key] === null ? '' : data[key]; }
         });
+        // Tirage validé : la catégorie ne change pas (correction seulement).
+        var locked = button.getAttribute('data-locked') === '1';
+        document.getElementById('editLockedNote').classList.toggle('d-none', !locked);
+        var category = form.querySelector('[name="category_id"]');
+        if (category) { category.disabled = locked; }
     });
+
+    // Filtres de la liste (groupe, catégorie, texte), gardés sur l'appareil.
+    (function () {
+        var table = document.getElementById('athletesTable'), group = document.getElementById('athFilterGroup');
+        if (!table || !group) { return; }
+        var section = document.getElementById('athFilterSection'), text = document.getElementById('athFilterText');
+        var KEY = 'athletes.filter.' + @js($competition->id);
+        try { var saved = JSON.parse(localStorage.getItem(KEY)) || {}; group.value = saved.g || ''; section.value = saved.s || ''; text.value = saved.t || ''; } catch (e) {}
+        function apply() {
+            var g = group.value, sec = section.value, t = text.value.trim().toLowerCase(), shown = 0, total = 0, visibleSections = {};
+            table.querySelectorAll('.js-athlete-row').forEach(function (row) {
+                total++;
+                var ok = (!g || row.dataset.group === g) && (sec === '' || row.dataset.section === sec) && (!t || row.dataset.search.indexOf(t) !== -1);
+                row.style.display = ok ? '' : 'none';
+                if (ok) { shown++; visibleSections[row.dataset.section] = true; }
+            });
+            table.querySelectorAll('.js-section-row').forEach(function (row) { row.style.display = visibleSections[row.dataset.section] ? '' : 'none'; });
+            document.getElementById('athFilterCount').textContent = shown + ' / ' + total;
+            try { localStorage.setItem(KEY, JSON.stringify({ g: g, s: sec, t: text.value })); } catch (e) {}
+        }
+        [group, section].forEach(function (el) { el.addEventListener('change', apply); });
+        text.addEventListener('input', apply);
+        document.getElementById('athFilterClear').addEventListener('click', function () { group.value = ''; section.value = ''; text.value = ''; apply(); });
+        apply();
+    })();
 
     // Cases de suppression : une catégorie entière d'un clic, compteur sur le bouton.
     (function () {
