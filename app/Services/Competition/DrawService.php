@@ -133,7 +133,7 @@ class DrawService
      * Enregistre le vainqueur d'un combat et le place dans le combat suivant (tour + 1,
      * place p/2 : en bleu s'il venait du combat du haut, en rouge sinon).
      */
-    public function recordResult(Combat $combat, int $winnerId, ?string $score, ?string $decision = null): void
+    public function recordResult(Combat $combat, int $winnerId, ?string $score, ?string $decision = null, ?array $manches = null): void
     {
         $category = $combat->category;
         abort_unless($category->tirage_valide, 422, __('messages.competitions.results_need_validation'));
@@ -147,9 +147,10 @@ class DrawService
 
         $side = $combat->position % 2 === 0 ? 'athlete1_id' : 'athlete2_id';
         $loserId = $winnerId === $combat->athlete1_id ? $combat->athlete2_id : $combat->athlete1_id;
-        DB::transaction(function () use ($combat, $winnerId, $score, $decision, $next, $third, $side, $loserId) {
+        DB::transaction(function () use ($combat, $winnerId, $score, $decision, $manches, $next, $third, $side, $loserId) {
             $combat->update([
                 'decision' => $decision && $decision !== 'points' ? $decision : null,
+                'manches' => $manches ?: null,
                 'vainqueur_athlete_id' => $winnerId,
                 'score' => $score !== null && trim($score) !== '' ? trim($score) : null,
                 'joue_at' => $combat->joue_at ?? now(), // heure du combat, gardée si on corrige le score
@@ -169,7 +170,7 @@ class DrawService
 
         $side = $combat->position % 2 === 0 ? 'athlete1_id' : 'athlete2_id';
         DB::transaction(function () use ($combat, $next, $third, $side) {
-            $combat->update(['vainqueur_athlete_id' => null, 'score' => null, 'decision' => null, 'joue_at' => null]);
+            $combat->update(['vainqueur_athlete_id' => null, 'score' => null, 'decision' => null, 'manches' => null, 'joue_at' => null]);
             $next?->update([$side => null]);
             $third?->update([$side => null]);
         });

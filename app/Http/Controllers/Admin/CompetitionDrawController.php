@@ -326,8 +326,28 @@ class CompetitionDrawController extends Controller
             'vainqueur' => ['nullable', Rule::in(['1', '2'])],
             'score' => ['nullable', 'string', 'max:40'],
             'decision' => ['nullable', Rule::in(array_keys($profile['decisions']))],
+            'manches' => ['nullable', 'array', 'max:9'],
+            'manches.*.1' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'manches.*.2' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'manches.*.gagnant' => ['nullable', Rule::in(['1', '2'])],
         ]);
         $decision = ($data['decision'] ?? 'points') ?: 'points';
+
+        // Notes par manche : points de chaque coin ; le vainqueur de chaque manche, puis du
+        // combat (premier à « rounds_to_win » manches), en sont déduits.
+        $manches = $this->roundsFromNotes($data['manches'] ?? [], $profile);
+        if ($manches && $decision === 'points') {
+            $wins = [1 => 0, 2 => 0];
+            foreach ($manches as $m) {
+                $wins[$m[2]]++;
+            }
+            $roundWinner = $wins[1] > $wins[2] ? 1 : 2;
+            if (!empty($data['vainqueur']) && (int) $data['vainqueur'] !== $roundWinner) {
+                throw ValidationException::withMessages(['vainqueur' => __('messages.competitions.rounds_mismatch', ['score' => $wins[1] . '-' . $wins[2]])]);
+            }
+            $data['vainqueur'] = (string) $roundWinner;
+            $data['score'] = $wins[1] . '-' . $wins[2];
+        }
 
         if ($decision !== 'points') {
             // Gam-jeom, arrêt, abandon, forfait, disqualification : le vainqueur est désigné
@@ -346,9 +366,51 @@ class CompetitionDrawController extends Controller
             $this->checkScore($data['score'] ?? null, $winner, $profile);
         }
 
-        $this->draws->recordResult($combat, $winner === 1 ? $combat->athlete1_id : $combat->athlete2_id, $data['score'] ?? null, $decision);
+        $this->draws->recordResult($combat, $winner === 1 ? $combat->athlete1_id : $combat->athlete2_id, $data['score'] ?? null, $decision, $manches);
 
         return $this->fightResponse($request, $competition, $combat->category, __('messages.competitions.result_saved', ['numero' => $combat->numero]));
+    }
+
+    /**
+     * Manches saisies note par note → [[points coin 1, points coin 2, vainqueur], …].
+     * Égalité dans une manche : le vainqueur de la manche est demandé. Le combat doit être
+     * gagné (premier à « rounds_to_win » manches), sans manche jouée après.
+     */
+    private function roundsFromNotes(array $input, array $profile): array
+    {
+        $toWin = $profile['rounds_to_win'] ?? null;
+        $rounds = [];
+        foreach ($input as $index => $m) {
+            $a = $m[1] ?? null;
+            $b = $m[2] ?? null;
+            if (($a === null || $a === '') && ($b === null || $b === '')) {
+                continue;
+            }
+            $n = count($rounds) + 1;
+            if ($a === null || $a === '' || $b === null || $b === '') {
+                throw ValidationException::withMessages(['manches' => __('messages.competitions.round_incomplete', ['n' => $n])]);
+            }
+            $winner = (int) $a > (int) $b ? 1 : ((int) $b > (int) $a ? 2 : (int) ($m['gagnant'] ?? 0));
+            if (!$winner) {
+                throw ValidationException::withMessages(['manches' => __('messages.competitions.round_tie', ['n' => $n])]);
+            }
+            $rounds[] = [(int) $a, (int) $b, $winner];
+        }
+        if (!$rounds || !$toWin) {
+            return $rounds;
+        }
+        $wins = [1 => 0, 2 => 0];
+        foreach ($rounds as $i => $r) {
+            if (max($wins) >= $toWin) {
+                throw ValidationException::withMessages(['manches' => __('messages.competitions.round_after_win', ['n' => $i])]);
+            }
+            $wins[$r[2]]++;
+        }
+        if (max($wins) < $toWin) {
+            throw ValidationException::withMessages(['manches' => __('messages.competitions.rounds_unfinished', ['rounds' => $toWin, 'score' => $wins[1] . '-' . $wins[2]])]);
+        }
+
+        return $rounds;
     }
 
     /** Coin vainqueur d'après un score chiffré (« 2-1 » → 1), ou 0 si le score n'en dit rien. */

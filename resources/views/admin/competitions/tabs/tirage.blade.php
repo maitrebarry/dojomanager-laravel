@@ -242,7 +242,43 @@
             }).then(function (r) { if (r.isConfirmed) { send(form); } });
         });
 
+        // Notes par manche : ouvrir la grille sous le combat, et calculer en direct le vainqueur
+        // de chaque manche puis du combat (premier à « rounds_to_win » manches).
+        var corners = { 1: @js($profile['corners'][1]['short']), 2: @js($profile['corners'][2]['short']) };
+        document.addEventListener('click', function (event) {
+            var toggle = event.target.closest && event.target.closest('.js-rounds-toggle');
+            if (!toggle) { return; }
+            var row = document.getElementById('manches-' + toggle.dataset.combat);
+            row.classList.toggle('d-none');
+            toggle.textContent = (row.classList.contains('d-none') ? '▸ ' : '▾ ') + toggle.textContent.replace(/^[▸▾]\s*/, '');
+            if (!row.classList.contains('d-none')) { row.querySelector('.js-round-a').focus(); }
+        });
+        function updateRounds(row) {
+            var toWin = +row.dataset.toWin, wins = { 1: 0, 2: 0 }, done = false;
+            row.querySelectorAll('.js-round').forEach(function (r) {
+                var a = r.querySelector('.js-round-a').value.trim(), b = r.querySelector('.js-round-b').value.trim();
+                var tie = r.querySelector('.js-round-tie'), out = r.querySelector('.js-round-winner'), w = 0;
+                r.classList.toggle('opacity-50', done);
+                tie.classList.toggle('d-none', !(a !== '' && b !== '' && +a === +b));
+                if (a !== '' && b !== '') { w = +a > +b ? 1 : (+b > +a ? 2 : +tie.value); }
+                out.textContent = w ? '→ ' + corners[w] : '';
+                if (w && !done) { wins[w]++; done = wins[w] >= toWin; }
+            });
+            var winner = wins[1] >= toWin ? 1 : (wins[2] >= toWin ? 2 : 0);
+            row.querySelector('.js-rounds-summary').textContent = (wins[1] || wins[2]) ? wins[1] + '-' + wins[2] + (winner ? ' : ' + corners[winner] + ' gagne' : '') : '';
+        }
+        document.addEventListener('input', function (e) { var row = e.target.closest && e.target.closest('.js-rounds'); if (row) { updateRounds(row); } });
+        document.addEventListener('change', function (e) { var row = e.target.closest && e.target.closest('.js-rounds'); if (row) { updateRounds(row); } });
+
         document.addEventListener('keydown', function (event) {
+            // Entrée dans une note de manche : case suivante (pas d'envoi).
+            if (event.key === 'Enter' && event.target.closest && event.target.closest('.js-rounds')) {
+                event.preventDefault();
+                var inputs = Array.prototype.slice.call(event.target.closest('.js-rounds').querySelectorAll('input'));
+                var next = inputs[inputs.indexOf(event.target) + 1];
+                if (next) { next.focus(); } else { event.target.closest('.js-rounds').querySelector('.js-rounds-save').focus(); }
+                return;
+            }
             if (event.key !== 'Enter' || !event.target.classList || !event.target.classList.contains('js-score')) { return; }
             event.preventDefault();
             event.target.form.vainqueur.value = '';

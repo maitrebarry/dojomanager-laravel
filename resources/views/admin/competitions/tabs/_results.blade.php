@@ -73,26 +73,55 @@
                             @elseif($f->isReady())
                                 {{-- Enregistré sans recharger la page (script de l'onglet Tirage). Score + Entrée :
                                      le vainqueur est déduit du score chiffré. --}}
-                                <form method="POST" action="{{ route('admin.competitions.fights.result', [$competition, $f]) }}" class="d-flex gap-1 js-result-form" data-no-spinner="1">
+                                <form method="POST" action="{{ route('admin.competitions.fights.result', [$competition, $f]) }}" class="d-flex flex-wrap gap-1 js-result-form" id="resultat-{{ $f->id }}" data-no-spinner="1">
                                     @csrf
                                     <input type="hidden" name="vainqueur">
                                     {{-- ⏱ : charge ce combat dans le chrono flottant (noms + durée de manche de la catégorie). --}}
                                     <button type="button" class="btn btn-sm btn-dark js-chrono-load" title="{{ __('messages.competitions.chrono_load') }}"
                                         data-combat="{{ $f->id }}" data-one="{{ $f->athlete1->fullName() }}" data-two="{{ $f->athlete2->fullName() }}" data-round="{{ $category->roundSeconds() }}">⏱</button>
                                     <input name="score" data-combat="{{ $f->id }}" class="form-control form-control-sm js-score" style="max-width: 90px;" placeholder="{{ $profile['corners'][1]['short'] }}-{{ $profile['corners'][2]['short'] }}" maxlength="40" autocomplete="off">
-                                    {{-- Mode de victoire : aux points par défaut ; gam-jeom, arrêt, abandon… → cliquer le coin vainqueur. --}}
-                                    <select name="decision" class="form-select form-select-sm js-decision" style="max-width: 120px;" title="{{ __('messages.competitions.decision_help') }}">
-                                        @foreach($profile['decisions'] as $key => $d)<option value="{{ $key }}" title="{{ $d['label'] }}">{{ $key === 'points' ? __('messages.competitions.decision') . ' : ' . mb_strtolower($d['label']) : ($d['short'] ? $d['short'] . ' — ' : '') . $d['label'] }}</option>@endforeach
-                                    </select>
                                     @foreach([1, 2] as $corner)
                                         <button class="btn btn-sm text-white text-nowrap" style="background: {{ $profile['corners'][$corner]['color'] }};" onclick="this.form.vainqueur.value = '{{ $corner }}'">{{ __('messages.competitions.corner_wins', ['corner' => $profile['corners'][$corner]['short']]) }}</button>
                                     @endforeach
+                                    {{-- Second choix : notes par manche (grille sous le combat), et autre mode de victoire. --}}
+                                    @if($profile['rounds_to_win'] ?? null)
+                                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap js-rounds-toggle" data-combat="{{ $f->id }}">▸ {{ __('messages.competitions.rounds_notes') }}</button>
+                                    @endif
+                                    <select name="decision" class="form-select form-select-sm js-decision text-muted" style="width: auto; max-width: 150px;" title="{{ __('messages.competitions.decision_help') }}">
+                                        @foreach($profile['decisions'] as $key => $d)<option value="{{ $key }}" title="{{ $d['label'] }}">{{ $key === 'points' ? __('messages.competitions.decision_other') . '…' : ($d['short'] ? $d['short'] . ' — ' : '') . $d['label'] }}</option>@endforeach
+                                    </select>
                                 </form>
                             @else
                                 <span class="text-muted small">{{ __('messages.competitions.waiting') }}</span>
                             @endif
                         </td>
                     </tr>
+                    @if($f->isReady() && !$f->vainqueur_athlete_id && ($toWin = $profile['rounds_to_win'] ?? null))
+                        {{-- Notes par manche : cases rattachées au formulaire du combat (attribut form). --}}
+                        <tr class="d-none js-rounds" id="manches-{{ $f->id }}" data-to-win="{{ $toWin }}">
+                            <td colspan="5" class="bg-light">
+                                <div class="d-flex flex-wrap align-items-center gap-3 small">
+                                    @for($r = 1; $r <= $toWin * 2 - 1; $r++)
+                                        <div class="d-flex align-items-center gap-1 js-round" data-round="{{ $r }}">
+                                            <span class="fw-semibold">{{ __('messages.competitions.round_n', ['n' => $r]) }}</span>
+                                            <input form="resultat-{{ $f->id }}" name="manches[{{ $r }}][1]" class="form-control form-control-sm text-center js-round-a" style="width: 54px; border-color: {{ $profile['corners'][1]['color'] }};" inputmode="numeric" placeholder="{{ $profile['corners'][1]['short'] }}">
+                                            <span>-</span>
+                                            <input form="resultat-{{ $f->id }}" name="manches[{{ $r }}][2]" class="form-control form-control-sm text-center js-round-b" style="width: 54px; border-color: {{ $profile['corners'][2]['color'] }};" inputmode="numeric" placeholder="{{ $profile['corners'][2]['short'] }}">
+                                            <select form="resultat-{{ $f->id }}" name="manches[{{ $r }}][gagnant]" class="form-select form-select-sm d-none js-round-tie" style="width: auto;" title="{{ __('messages.competitions.round_tie_pick') }}">
+                                                <option value="">{{ __('messages.competitions.round_tie_pick') }}</option>
+                                                <option value="1">{{ $profile['corners'][1]['short'] }}</option>
+                                                <option value="2">{{ $profile['corners'][2]['short'] }}</option>
+                                            </select>
+                                            <span class="js-round-winner fw-bold"></span>
+                                        </div>
+                                    @endfor
+                                    <span class="fw-bold js-rounds-summary"></span>
+                                    <button form="resultat-{{ $f->id }}" class="btn btn-sm btn-primary ms-auto js-rounds-save" onclick="this.form.vainqueur.value = ''"><i class="fas fa-save me-1"></i> {{ __('messages.competitions.rounds_save') }}</button>
+                                </div>
+                                <div class="small text-muted mt-1">{{ __('messages.competitions.rounds_help') }}</div>
+                            </td>
+                        </tr>
+                    @endif
                 @endforeach
             </tbody>
         </table>

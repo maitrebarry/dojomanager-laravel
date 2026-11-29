@@ -27,10 +27,12 @@ class Combat extends Model
         'troisieme_place',
         'score',
         'decision',
+        'manches',
         'joue_at',
     ];
 
     protected $casts = [
+        'manches' => 'array',
         'exempt' => 'boolean',
         'troisieme_place' => 'boolean',
         'joue_at' => 'datetime',
@@ -101,6 +103,9 @@ class Combat extends Model
         $decision = $this->decision && $this->decision !== 'points' ? ($profile['decisions'][$this->decision] ?? null) : null;
         $label = $decision ? ($long ? $decision['label'] : ($decision['short'] ?: $decision['label'])) : '';
 
-        return implode(' · ', array_filter([trim((string) $this->score), $label]));
+        // Version longue : détail des manches (« 2-1 (5-3, 2-4, 6-1) »).
+        $rounds = $long && $this->manches ? '(' . implode(', ', array_map(fn ($m) => $m[0] . '-' . $m[1], $this->manches)) . ')' : '';
+
+        return implode(' · ', array_filter([trim(trim((string) $this->score) . ' ' . $rounds), $label]));
     }
 }
