@@ -12,6 +12,8 @@
         .results-table .fight-result { grid-column: 1 / -1; }
         .results-table tr.js-rounds > td { display: block; }
     }
+    /* Catégorie rechargée car modifiée sur un autre poste. */
+    .js-category-card.live-updated { box-shadow: 0 0 0 3px #0dcaf0 !important; transition: box-shadow .4s; }
     /* Écran tactile : boutons et cases plus grands. */
     @media (pointer: coarse) {
         .results-table .js-result-form .btn, .results-table .js-result-form .form-control, .results-table .js-result-form .form-select,
@@ -37,6 +39,12 @@
         <a class="btn btn-outline-warning text-dark" target="_blank" href="{{ route('admin.competitions.palmares.pdf', $competition) }}" title="{{ __('messages.competitions.palmares_help') }}"><i class="fas fa-trophy me-1"></i> {{ __('messages.competitions.palmares_pdf') }}</a>
     @endif
 </div>
+
+<div id="liveNotice" class="alert alert-info d-none d-flex flex-wrap align-items-center gap-2">
+    <i class="fas fa-rotate"></i> {{ __('messages.competitions.live_reload_needed') }}
+    <button type="button" class="btn btn-sm btn-primary ms-auto" onclick="location.reload()">{{ __('messages.competitions.live_reload') }}</button>
+</div>
+<div class="small text-muted mb-2"><i class="fas fa-tower-broadcast me-1 text-success"></i> {{ __('messages.competitions.live_help') }}</div>
 
 <div id="medals">@include('admin.competitions.tabs._medals')</div>
 
@@ -246,6 +254,7 @@
                 if (combat && combat.combat) { drafts.remove(combat.combat); roundDrafts.remove(combat.combat); }
                 document.getElementById('categorie-' + data.category).replaceWith(holder.firstElementChild);
                 document.getElementById('medals').innerHTML = data.medals;
+                if (data.version) { live.versions[data.category] = data.version; }
                 document.dispatchEvent(new CustomEvent('tirage:card-updated', { detail: { category: data.category } }));
                 toast('success', data.message);
                 var next = document.querySelector('#categorie-' + data.category + ' .js-score');
@@ -363,6 +372,74 @@
             });
         }
         roundDrafts.restore(); // notes tapées avant de quitter la page
+
+        // ---------- Saisie à plusieurs postes : actualisation automatique ----------
+        // Toutes les quelques secondes, la page demande l'empreinte de chaque catégorie ; une
+        // catégorie modifiée ailleurs est rechargée seule. Les scores et notes tapés mais pas
+        // enregistrés sont remis après (brouillons). Une carte où l'on est en train de saisir
+        // (case active, enregistrement automatique en attente, « Autre victoire » choisie)
+        // attend que la saisie soit finie.
+        var live = { versions: @json(\App\Services\Competition\LiveState::versions($competition)), busy: false, notice: false };
+        var LIVE_DELAY = 6000;
+        function cardBusy(card) {
+            if (card.contains(document.activeElement)) { return true; }
+            if (document.querySelector('.swal2-container')) { return true; }
+            var waiting = Array.prototype.some.call(card.querySelectorAll('.js-rounds'), function (r) { return r._autoSave && r.textContent.indexOf(@js(__('messages.competitions.rounds_autosave'))) !== -1; });
+            var decided = Array.prototype.some.call(card.querySelectorAll('.js-decision'), function (d) { return d.value && d.value !== 'points'; });
+            var sending = card.querySelector('.js-result-form button:disabled');
+            return waiting || decided || !!sending;
+        }
+        function refreshCard(id) {
+            return fetch(@js(route('admin.competitions.draw.card', [$competition, '__ID__'])).replace('__ID__', id), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    var old = document.getElementById('categorie-' + id);
+                    if (!data || !old || cardBusy(old)) { return; } // saisie commencée entre-temps : au prochain tour
+                    var openRounds = Array.prototype.map.call(old.querySelectorAll('.js-rounds:not(.d-none)'), function (r) { return r.id; });
+                    var holder = document.createElement('div');
+                    holder.innerHTML = data.card.trim();
+                    var fresh = holder.firstElementChild;
+                    openRounds.forEach(function (rid) { var r = fresh.querySelector('#' + rid); if (r) { r.classList.remove('d-none'); } });
+                    // Combat enregistré sur l'autre poste : son brouillon ici n'a plus lieu d'être.
+                    old.querySelectorAll('.js-score').forEach(function (i) {
+                        if (!fresh.querySelector('.js-score[data-combat="' + i.dataset.combat + '"]')) { drafts.remove(i.dataset.combat); roundDrafts.remove(i.dataset.combat); }
+                    });
+                    old.replaceWith(fresh);
+                    document.getElementById('medals').innerHTML = data.medals;
+                    live.versions[id] = data.version;
+                    document.dispatchEvent(new CustomEvent('tirage:card-updated', { detail: { category: id } }));
+                    fresh.classList.add('live-updated');
+                    setTimeout(function () { fresh.classList.remove('live-updated'); }, 2500);
+                });
+        }
+        function showNotice() {
+            if (live.notice) { return; }
+            live.notice = true;
+            var bar = document.getElementById('liveNotice');
+            if (bar) { bar.classList.remove('d-none'); }
+        }
+        function poll() {
+            if (live.busy || document.hidden) { return; }
+            live.busy = true;
+            fetch(@js(route('admin.competitions.draw.state', $competition)), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (!data) { return; }
+                    var jobs = [];
+                    Object.keys(data.versions).forEach(function (id) {
+                        if (live.versions[id] === data.versions[id]) { return; }
+                        var card = document.getElementById('categorie-' + id);
+                        if (!card) { showNotice(); return; } // nouvelle catégorie : page à recharger
+                        if (!cardBusy(card)) { jobs.push(refreshCard(id)); }
+                    });
+                    Object.keys(live.versions).forEach(function (id) { if (!(id in data.versions)) { showNotice(); } });
+                    return Promise.all(jobs);
+                })
+                .catch(function () {})
+                .then(function () { live.busy = false; });
+        }
+        setInterval(poll, LIVE_DELAY);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(); } });
 
         document.addEventListener('keydown', function (event) {
             // Entrée dans une note de manche : case suivante (pas d'envoi).

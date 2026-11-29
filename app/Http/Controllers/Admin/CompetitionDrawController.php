@@ -11,6 +11,7 @@ use App\Models\CompetitionCategory;
 use App\Services\Competition\CategoryAssigner;
 use App\Services\Competition\DailyReport;
 use App\Services\Competition\DrawService;
+use App\Services\Competition\LiveState;
 use App\Services\Competition\FightOrder;
 use App\Support\Discipline;
 use App\Support\Duration;
@@ -446,6 +447,27 @@ class CompetitionDrawController extends Controller
             return $this->backToDraw($competition, $category, $message);
         }
 
+        return response()->json(['message' => $message] + $this->cardPayload($competition, $category));
+    }
+
+    /** Empreintes des catégories, interrogées régulièrement par l'onglet Tirage (saisie à plusieurs postes). */
+    public function liveState(Competition $competition): JsonResponse
+    {
+        $this->guardScope($competition);
+
+        return response()->json(['versions' => LiveState::versions($competition)]);
+    }
+
+    /** Carte d'une catégorie modifiée sur un autre poste, et médailles à jour. */
+    public function card(Competition $competition, CompetitionCategory $category): JsonResponse
+    {
+        $this->guardScope($competition);
+
+        return response()->json($this->cardPayload($competition, $category));
+    }
+
+    private function cardPayload(Competition $competition, CompetitionCategory $category): array
+    {
         $competition->load([
             'categories' => fn ($q) => $q->withCount('athletes'),
             'categories.combats.athlete1',
@@ -456,9 +478,9 @@ class CompetitionDrawController extends Controller
         $podiums = $competition->categories->mapWithKeys(fn ($c) => [$c->id => $this->draws->podium($c)]);
         $card = $competition->categories->firstWhere('id', $category->id);
 
-        return response()->json([
-            'message' => $message,
+        return [
             'category' => $category->id,
+            'version' => LiveState::versions($competition)[$category->id] ?? null,
             'card' => view('admin.competitions.tabs._category_card', [
                 'competition' => $competition,
                 'c' => $card,
@@ -466,7 +488,7 @@ class CompetitionDrawController extends Controller
                 'categoryLabels' => CompetitionController::categoryLabels($competition),
             ])->render(),
             'medals' => view('admin.competitions.tabs._medals', ['medals' => CompetitionController::medals($podiums)])->render(),
-        ]);
+        ];
     }
 
     /**
