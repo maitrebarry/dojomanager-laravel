@@ -165,6 +165,30 @@ class CompetitionAthleteController extends Controller
         $old = $athlete->category;
         $athlete->fill($data);
 
+        // Tirage validé et autre catégorie choisie : déplacement possible tant qu'aucun combat
+        // n'est joué dans les deux catégories ; les deux tirages sont alors refaits (provisoires).
+        if ($old?->tirage_valide && $data['category_id'] && (int) $data['category_id'] !== $old->id) {
+            $new = $competition->categories()->find($data['category_id']);
+            $labels = CompetitionController::categoryLabels($competition->load('categories'));
+            foreach (array_filter([$old, $new]) as $category) {
+                if ($this->draws->hasResults($category)) {
+                    throw ValidationException::withMessages(['category_id' => __('messages.competitions.move_has_results', ['category' => $labels[$category->id] ?? ''])]);
+                }
+            }
+            foreach (array_filter([$old, $new]) as $category) {
+                if ($category->tirage_valide) {
+                    $category->update(['tirage_valide' => false]); // déverrouillé pour refaire le tirage
+                }
+                $this->draws->beforeChange($category->fresh());
+            }
+            $athlete->category_id = $new->id;
+            $athlete->save();
+            ActivityLog::log(action: 'update', subject: 'Competition', subjectId: $competition->id,
+                description: 'Athlète déplacé (tirage validé) : ' . $athlete->fullName() . ' de ' . ($labels[$old->id] ?? '') . ' vers ' . ($labels[$new->id] ?? '') . ' — ' . $competition->nom);
+
+            return $this->backToList($competition, __('messages.competitions.athlete_moved', ['name' => $athlete->fullName(), 'from' => $labels[$old->id] ?? '', 'to' => $labels[$new->id] ?? '']));
+        }
+
         // Tirage validé : correction (poids mal saisi, nom, club…) sans toucher au tableau.
         // L'athlète garde sa catégorie et sa place ; s'il devrait être ailleurs, on le signale.
         if ($old?->tirage_valide && (!$data['category_id'] || (int) $data['category_id'] === $old->id)) {

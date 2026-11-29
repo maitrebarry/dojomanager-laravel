@@ -275,11 +275,9 @@
             var field = form.querySelector('[name="' + key + '"]');
             if (field) { field.value = data[key] === null ? '' : data[key]; }
         });
-        // Tirage validé : la catégorie ne change pas (correction seulement).
+        // Tirage validé : message (correction, ou changement de catégorie qui refait les tirages).
         var locked = button.getAttribute('data-locked') === '1';
         document.getElementById('editLockedNote').classList.toggle('d-none', !locked);
-        var category = form.querySelector('[name="category_id"]');
-        if (category) { category.disabled = locked; }
     });
 
     // Filtres de la liste (groupe, catégorie, texte), gardés sur l'appareil.
