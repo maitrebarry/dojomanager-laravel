@@ -30,7 +30,7 @@ class PratiquantController extends Controller
         $this->middleware('admin');
         $this->middleware('permission:DISCIPLE_READ');
         $this->middleware('permission:DISCIPLE_UPDATE')->only('storePhoto');
-        $this->middleware('permission:DISCIPLE_CREATE')->only(['toRegister', 'register']);
+        $this->middleware('permission:DISCIPLE_CREATE')->only(['toRegister', 'register', 'registerWithoutSalle']);
     }
 
     public function index(Request $request): View
@@ -108,7 +108,13 @@ class PratiquantController extends Controller
                 'photo' => $d->photo_url,
             ]);
 
+        $ligueId = $request->user()->scopeContext()['ligue_id'] ?? null;
+        $withoutSalle = $ligueId && $request->user()->hasPermission('DISCIPLE_CREATE')
+            ? \App\Services\Competition\KnownAthletes::unregistered($request->user(), (int) $ligueId)['people']->filter(fn ($p) => trim((string) $p['club']) === '')->count()
+            : 0;
+
         return view('admin.pratiquants.photos', [
+            'withoutSalle' => $withoutSalle,
             'salles' => $salles,
             'salleId' => $salleId,
             'disciples' => $disciples,
@@ -197,6 +203,32 @@ class PratiquantController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Combattants sans club → disciples de la salle d'attente « SANS SALLE » de la ligue, pour
+     * les photographier et leur faire une licence. Leur salle se change ensuite sur leur fiche
+     * (ou d'elle-même quand ils reviennent en compétition avec un club).
+     */
+    public function registerWithoutSalle(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $ligueId = $this->ligueId($request);
+        ['people' => $people] = \App\Services\Competition\KnownAthletes::unregistered($request->user(), $ligueId);
+        $count = 0;
+        \Illuminate\Support\Facades\DB::transaction(function () use ($people, &$count) {
+            foreach ($people->filter(fn ($p) => trim((string) $p['club']) === '') as $p) {
+                $athlete = \App\Models\CompetitionAthlete::find($p['ref']);
+                if ($athlete && !$athlete->disciple_id && \App\Services\Competition\AthleteRegistry::sync($athlete, true)) {
+                    $count++;
+                }
+            }
+        });
+        $salle = Salle::sansSalleFor($ligueId);
+        ActivityLog::log(action: 'create', subject: 'Disciple', subjectId: null,
+            description: $count . ' combattant(s) sans club placé(s) dans « ' . Salle::SANS_SALLE . ' »');
+
+        return redirect()->route('admin.pratiquants.photos', ['salle' => $salle->id])
+            ->with('success', __('messages.pratiquants.sans_salle_done', ['count' => $count, 'salle' => Salle::SANS_SALLE]));
     }
 
     /** Ligue de l'utilisateur : l'enregistrement des combattants se fait au niveau d'une ligue. */

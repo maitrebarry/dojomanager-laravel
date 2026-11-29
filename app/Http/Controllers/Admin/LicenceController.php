@@ -228,7 +228,7 @@ class LicenceController extends Controller
             'reference' => $d->nmle ?: ('REF-' . $d->id),
             'grade' => $d->grade?->nom_grade ?? '',
             'phone' => $d->telephone ?? '',
-            'salle' => $salle?->nom ?? '',
+            'salle' => $salle && !$salle->isSansSalle() ? $salle->nom : '', // salle d'attente : rien sur la carte
             'ligue' => $ligue?->nom ?? '',
             'region' => $ligue?->region ?? '',
             'federation' => $federation?->nom ?: self::OFFICIAL['federation'],

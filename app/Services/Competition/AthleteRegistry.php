@@ -16,9 +16,11 @@ use App\Support\MatriculeGenerator;
  */
 class AthleteRegistry
 {
-    public static function sync(CompetitionAthlete $athlete): ?Disciple
+    /** $withoutClub : sans club, le combattant va dans la salle d'attente « SANS SALLE » de la ligue. */
+    public static function sync(CompetitionAthlete $athlete, bool $withoutClub = false): ?Disciple
     {
-        if ($athlete->disciple_id || trim((string) $athlete->club) === '') {
+        $hasClub = trim((string) $athlete->club) !== '';
+        if ($athlete->disciple_id || (!$hasClub && !$withoutClub)) {
             return null;
         }
         $competition = $athlete->competition;
@@ -30,17 +32,27 @@ class AthleteRegistry
         $key = KnownAthletes::nameKey($athlete->prenom, $athlete->nom);
         $year = KnownAthletes::birthYear($athlete);
         $disciple = Disciple::whereHas('salle', fn ($q) => $q->where('ligue_id', $ligue->id))
-            ->get(['id', 'prenom', 'nom', 'date_naissance'])
+            ->get(['id', 'prenom', 'nom', 'date_naissance', 'salle_id'])
             ->first(fn ($d) => KnownAthletes::samePerson(
                 ['key' => KnownAthletes::nameKey($d->prenom, $d->nom), 'year' => $d->date_naissance?->year],
                 ['key' => $key, 'year' => $year]
             ));
 
-        if (!$disciple) {
+        $clubSalle = function () use ($athlete, $ligue) {
             $clubKey = KnownAthletes::clubKey($athlete->club);
-            $salle = Salle::where('ligue_id', $ligue->id)->get()
+
+            return Salle::where('ligue_id', $ligue->id)->where('nom', '!=', Salle::SANS_SALLE)->get()
                 ->first(fn ($s) => KnownAthletes::clubKey($s->nom) === $clubKey)
                 ?? Salle::create(['ligue_id' => $ligue->id, 'nom' => trim($athlete->club), 'active' => true]);
+        };
+
+        // Disciple en attente dans « SANS SALLE » qui revient avec un club : il rejoint sa salle.
+        if ($disciple && $hasClub && $disciple->salle_id === Salle::where('ligue_id', $ligue->id)->where('nom', Salle::SANS_SALLE)->value('id')) {
+            $disciple->update(['salle_id' => $clubSalle()->id]);
+        }
+
+        if (!$disciple) {
+            $salle = $hasClub ? $clubSalle() : Salle::sansSalleFor($ligue->id);
 
             $disciple = Disciple::create([
                 'prenom' => $athlete->prenom,

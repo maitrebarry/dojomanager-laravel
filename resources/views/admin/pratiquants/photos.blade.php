@@ -37,6 +37,15 @@
     @endif
 </form>
 
+@if($withoutSalle)
+    {{-- Combattants sans club : pas encore disciples, donc pas photographiables. Un clic les range dans « SANS SALLE ». --}}
+    <form method="POST" action="{{ route('admin.pratiquants.sans-salle') }}" class="alert alert-warning d-flex flex-wrap align-items-center gap-2">
+        @csrf
+        <i class="fas fa-circle-question"></i> {{ __('messages.pratiquants.sans_salle_photos', ['count' => $withoutSalle]) }}
+        <button class="btn btn-sm btn-dark ms-auto"><i class="fas fa-camera me-1"></i> {{ __('messages.pratiquants.sans_salle_button') }}</button>
+    </form>
+@endif
+
 @if(!$salleId)
     <div class="alert alert-info">{{ __('messages.pratiquants.photos_choose_salle') }}</div>
 @elseif($disciples->isEmpty())

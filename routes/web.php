@@ -97,6 +97,7 @@ Route::middleware('auth')->group(function () {
         Route::get('pratiquants/export.xlsx', [\App\Http\Controllers\Admin\PratiquantController::class, 'export'])->name('pratiquants.export');
         Route::get('pratiquants/a-enregistrer', [\App\Http\Controllers\Admin\PratiquantController::class, 'toRegister'])->name('pratiquants.register');
         Route::post('pratiquants/a-enregistrer', [\App\Http\Controllers\Admin\PratiquantController::class, 'register'])->name('pratiquants.register.store');
+        Route::post('pratiquants/sans-salle', [\App\Http\Controllers\Admin\PratiquantController::class, 'registerWithoutSalle'])->name('pratiquants.sans-salle');
         Route::get('pratiquants/fiche.pdf', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'fichePdf'])->name('pratiquants.fiche');
         Route::get('pratiquants/fiche-vierge', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'ficheVierge'])->name('pratiquants.fiche.vierge');
         Route::post('pratiquants/import-fiche', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'importAny'])->name('pratiquants.import');

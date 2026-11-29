@@ -19,6 +19,19 @@ class Salle extends Model
         'federation_id' => 'ligue.federation_id',
     ];
 
+    /** Salle d'attente de la ligue : pratiquants sans club, photographiables et licenciables en attendant leur salle. */
+    public const SANS_SALLE = 'SANS SALLE';
+
+    public static function sansSalleFor(int $ligueId): self
+    {
+        return self::firstOrCreate(['ligue_id' => $ligueId, 'nom' => self::SANS_SALLE], ['active' => true]);
+    }
+
+    public function isSansSalle(): bool
+    {
+        return $this->nom === self::SANS_SALLE;
+    }
+
     protected $fillable = [
         'nom',
         'adresse',

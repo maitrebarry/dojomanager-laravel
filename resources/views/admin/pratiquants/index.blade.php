@@ -102,7 +102,8 @@
                 </tbody>
             </table>
         </div>
-        @if($canFillClub)<div class="card-footer bg-white"><button class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> {{ __('messages.pratiquants.register_save_clubs') }}</button></div>@endif
+        @if($canFillClub)<div class="card-footer bg-white d-flex flex-wrap gap-2"><button class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> {{ __('messages.pratiquants.register_save_clubs') }}</button>
+            <button class="btn btn-dark btn-sm ms-auto" formaction="{{ route('admin.pratiquants.sans-salle') }}" title="{{ __('messages.pratiquants.sans_salle_help') }}"><i class="fas fa-camera me-1"></i> {{ __('messages.pratiquants.sans_salle_button') }}</button></div>@endif
     </form>
 @elseif($mode === 'aucune')
     <div class="card border-0 shadow-sm mb-3"><div class="card-body text-center text-muted py-4">{{ __('messages.pratiquants.no_salle_none') }}</div></div>
