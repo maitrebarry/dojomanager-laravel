@@ -24,7 +24,7 @@ class GradePassageSessionController extends Controller
     {
         $this->middleware('auth');
         $this->middleware('admin');
-        $this->middleware('permission:PASSAGEGRADES_READ')->only(['index', 'soumission', 'examen', 'show', 'attestation']);
+        $this->middleware('permission:PASSAGEGRADES_READ')->only(['index', 'soumission', 'examen', 'show', 'attestation', 'ficheNotation']);
         $this->middleware('permission:PASSAGEGRADES_MANAGE')->only(['configuration']);
         $this->middleware('permission:PASSAGEGRADES_MANAGE')->only(['create', 'store', 'addCandidate', 'addCandidatesBatch', 'edit', 'update', 'pay', 'evaluate', 'saveExamNotes', 'finalize', 'removeCandidate', 'destroy']);
     }
@@ -463,6 +463,37 @@ class GradePassageSessionController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download('attestation-' . $candidate->id . '.pdf');
+    }
+
+    /**
+     * Fiche de notation à remplir au stylo pendant l'examen : vierge, ou avec les candidats
+     * d'une session (?session=…). Mêmes critères que la grille Examen, notés sur le barème.
+     */
+    public function ficheNotation(Request $request)
+    {
+        $user = $request->user();
+        $session = $request->integer('session')
+            ? GradePassageSession::visibleTo($user)->with('candidats')->findOrFail($request->integer('session'))
+            : null;
+        $candidates = $session
+            ? $session->candidats->sortBy([['salle_nom', 'asc'], ['prenom', 'asc'], ['nom', 'asc']])->values()
+            : collect();
+        $perPage = 14;
+        $rows = max($perPage, (int) ceil(($candidates->count() + 3) / $perPage) * $perPage); // quelques lignes libres en plus
+        $ligue = ($session?->ligue_id ? \App\Models\Ligue::find($session->ligue_id) : null) ?? $user->ligue ?? $user->salle?->ligue;
+        $federation = ($session?->federation_id ? \App\Models\Federation::find($session->federation_id) : null) ?? $ligue?->federation ?? $user->federation;
+
+        $pdf = Pdf::loadView('admin.grade-passages.fiche_notation_pdf', [
+            'session' => $session,
+            'candidates' => $candidates,
+            'pages' => intdiv($rows, $perPage),
+            'perPage' => $perPage,
+            'bareme' => (int) ($session?->bareme ?: 20),
+            'ligue' => $ligue,
+            'federation' => $federation,
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->stream($session ? 'fiche-notation-' . $session->date_session?->format('Y-m-d') . '.pdf' : 'fiche-notation-vierge.pdf');
     }
 
     /** Vrai si l'utilisateur est un maître (ne voit que l'onglet Soumission). */

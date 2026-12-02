@@ -159,6 +159,7 @@ Route::middleware('auth')->group(function () {
         // Vues fidèles à PassageGrades.jsx : Configuration / Soumission / Examen
         Route::get('grade-passages/configuration', [GradePassageSessionController::class, 'configuration'])->name('grade-passages.configuration');
         Route::get('grade-passages/soumission', [GradePassageSessionController::class, 'soumission'])->name('grade-passages.soumission');
+        Route::get('grade-passages/fiche-notation.pdf', [GradePassageSessionController::class, 'ficheNotation'])->name('grade-passages.fiche-notation');
         Route::get('grade-passages/examen', [GradePassageSessionController::class, 'examen'])->name('grade-passages.examen');
         Route::post('grade-passages/{grade_passage}/candidats/batch', [GradePassageSessionController::class, 'addCandidatesBatch'])->name('grade-passages.candidats.batch');
         Route::post('grade-passages/{grade_passage}/candidats/{candidate}/notes', [GradePassageSessionController::class, 'saveExamNotes'])->name('grade-passages.candidats.notes');

@@ -959,6 +959,8 @@ return [
         // Examen
         'exam_grid' => "Tableau d'examen",
         'exam_grid_hint' => 'Saisie directe des notes avec calcul automatique de la moyenne.',
+        'fiche_blank' => 'Fiche de notation vierge',
+        'fiche_session' => 'Fiche avec les candidats',
         'exam_note_forme' => 'Forme',
         'exam_note_mvt' => 'Mouvement de base',
         'exam_note_poomsae' => 'Poomsae',

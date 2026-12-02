@@ -38,6 +38,13 @@
                     @endforelse
                 </select>
             </div>
+            {{-- Fiche papier pour noter au stylo : vierge, ou avec les candidats de la session. --}}
+            <div class="col-12 col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+                <a href="{{ route('admin.grade-passages.fiche-notation') }}" target="_blank" class="btn btn-outline-dark"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.grade_passages.fiche_blank') }}</a>
+                @if($session)
+                    <a href="{{ route('admin.grade-passages.fiche-notation', ['session' => $session->id]) }}" target="_blank" class="btn btn-outline-primary"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.grade_passages.fiche_session') }}</a>
+                @endif
+            </div>
         </form>
     </div>
 </div>
