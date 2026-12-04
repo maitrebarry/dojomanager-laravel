@@ -114,6 +114,10 @@ class SalleController extends Controller
         ], ['salle_mere_id.not_in' => __('messages.salles.mere_cycle')]);
 
         $validated['active'] = $request->boolean('active');
+        // La filiation est décidée par la ligue ou la fédération, pas par le maître.
+        if (($request->user()->role->value ?? $request->user()->role) === 'maitre') {
+            unset($validated['salle_mere_id']);
+        }
 
         return $validated;
     }

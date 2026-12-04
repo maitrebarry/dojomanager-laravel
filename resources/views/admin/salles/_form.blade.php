@@ -32,6 +32,7 @@
                     @endforeach
                 </select>
             </div>
+            @if((Auth::user()->role->value ?? Auth::user()->role) !== 'maitre')
             <div class="col-md-6">
                 <label class="form-label">{{ __('messages.salles.mere') }}</label>
                 <select name="salle_mere_id" class="form-select">
@@ -42,6 +43,7 @@
                 </select>
                 <small class="text-muted">{{ __('messages.salles.mere_help') }}</small>
             </div>
+            @endif
             <div class="col-md-6">
                 <label class="form-label">{{ __('messages.salles.monthly_fee') }} (FCFA)</label>
                 <input type="number" step="0.01" min="0" name="mensualite" class="form-control" value="{{ old('mensualite', $salle->mensualite) }}">

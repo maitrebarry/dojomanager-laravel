@@ -31,7 +31,8 @@
                 </a>
             @endif
 
-            @if($menu(null, ['maitre']) && $u?->salle_id)
+            {{-- Seulement le maître d'une salle mère (des salles en dérivent, rattachées par la ligue). --}}
+            @if($menu(null, ['maitre']) && $u?->salle_id && \App\Models\Salle::where('salle_mere_id', $u->salle_id)->exists())
                 <a class="nav-link {{ request()->routeIs('admin.salles-derivees.*') ? 'active' : '' }}" href="{{ route('admin.salles-derivees.index') }}">
                     <i class="fas fa-sitemap"></i> <span class="nav-text">{{ __('messages.salles_derivees.menu') }}</span>
                 </a>

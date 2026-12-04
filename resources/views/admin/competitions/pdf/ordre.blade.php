@@ -24,7 +24,7 @@
     <div class="section">
         @include('admin.competitions.pdf._header', [
             'title' => __('messages.competitions.order_title'),
-            'subtitle' => ($aires > 1 ? __('messages.competitions.order_area') . ' ' . $aire . ' — ' : '') . $items->count() . ' combat(s)',
+            'subtitle' => ($aires > 1 ? __('messages.competitions.order_area') . ' ' . $aire . ' — ' : '') . $items->count() . ' combat(s)' . ($remaining ? ' ' . __('messages.competitions.remaining_suffix') : ''),
         ])
         <table class="order">
             <thead>

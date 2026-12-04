@@ -21,7 +21,7 @@
 @php $profile = $competition->profile(); @endphp
 @foreach($categories as $category)
     @php
-        $fights = $category->combats->where('exempt', false)->sortBy('numero');
+        $fights = $category->combats->where('exempt', false)->when($remaining, fn ($c) => $c->whereNull('vainqueur_athlete_id'))->sortBy('numero');
         // Combat d'où vient un combattant encore inconnu : tour précédent, place 2p ou 2p+1.
         $feeder = fn ($fight, $side) => $category->combats->first(fn ($c) => !$c->troisieme_place && $c->round === $fight->round - 1 && $c->position === ($fight->troisieme_place ? $side : $fight->position * 2 + $side));
         $origin = fn ($fight, $side) => $fight->troisieme_place
@@ -30,7 +30,7 @@
     @endphp
     @continue($fights->isEmpty())
     <div class="section">
-        @include('admin.competitions.pdf._header', ['title' => __('messages.competitions.fights_title'), 'subtitle' => $labels[$category->id]])
+        @include('admin.competitions.pdf._header', ['title' => __($remaining ? 'messages.competitions.remaining_title' : 'messages.competitions.fights_title'), 'subtitle' => $labels[$category->id]])
         <table class="fights">
             <thead>
                 <tr>

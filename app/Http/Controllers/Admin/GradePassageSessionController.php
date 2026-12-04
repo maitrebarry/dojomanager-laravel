@@ -155,6 +155,9 @@ class GradePassageSessionController extends Controller
             'grades' => $grades,
             'feeByGradeId' => $feeByGradeId ?? [],
             'stats' => $stats,
+            // Fiche de notation du maître : ses candidats, ou les disciples qu'il coche.
+            'ficheDisciples' => $this->isMaitre($user) ? $this->disciplesForFiche($user) : null,
+            'ficheCandidates' => $candidates->where('salle_id', $user->salle_id)->count(),
             'page_title' => __('messages.grade_passages.tab_submission'),
         ]);
     }
@@ -468,6 +471,8 @@ class GradePassageSessionController extends Controller
     /**
      * Fiche de notation à remplir au stylo pendant l'examen : vierge, ou avec les candidats
      * d'une session (?session=…). Mêmes critères que la grille Examen, notés sur le barème.
+     * Un maître n'a que les candidats de sa salle, ou ses disciples cochés (?disciples[]=…),
+     * avec le grade suivant proposé comme grade visé.
      */
     public function ficheNotation(Request $request)
     {
@@ -478,6 +483,14 @@ class GradePassageSessionController extends Controller
         $candidates = $session
             ? $session->candidats->sortBy([['salle_nom', 'asc'], ['prenom', 'asc'], ['nom', 'asc']])->values()
             : collect();
+        $salle = $this->isMaitre($user) ? $user->salle : null;
+        if ($this->isMaitre($user)) {
+            $candidates = $candidates->filter(fn ($c) => $salle && (int) $c->salle_id === $salle->id)->values();
+        }
+        if ($request->has('disciples')) {
+            $ids = array_map('intval', (array) $request->query('disciples'));
+            $candidates = $this->disciplesForFiche($user)->whereIn('id', $ids)->values();
+        }
         $perPage = 14;
         $rows = max($perPage, (int) ceil(($candidates->count() + 3) / $perPage) * $perPage); // quelques lignes libres en plus
         $ligue = ($session?->ligue_id ? \App\Models\Ligue::find($session->ligue_id) : null) ?? $user->ligue ?? $user->salle?->ligue;
@@ -486,6 +499,7 @@ class GradePassageSessionController extends Controller
         $pdf = Pdf::loadView('admin.grade-passages.fiche_notation_pdf', [
             'session' => $session,
             'candidates' => $candidates,
+            'salle' => $salle,
             'pages' => intdiv($rows, $perPage),
             'perPage' => $perPage,
             'bareme' => (int) ($session?->bareme ?: 20),
@@ -494,6 +508,26 @@ class GradePassageSessionController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return $pdf->stream($session ? 'fiche-notation-' . $session->date_session?->format('Y-m-d') . '.pdf' : 'fiche-notation-vierge.pdf');
+    }
+
+    /** Disciples actifs du périmètre, avec le grade actuel et le grade suivant (même forme qu'un candidat). */
+    private function disciplesForFiche($user): \Illuminate\Support\Collection
+    {
+        $grades = Grade::visibleTo($user)->orderBy('niveau')->get(['id', 'nom_grade', 'niveau', 'federation_id']);
+
+        return Disciple::active()->visibleTo($user)->with(['grade', 'salle:id,nom'])
+            ->orderBy('prenom')->orderBy('nom')->get()
+            ->map(fn (Disciple $d) => (object) [
+                'id' => $d->id,
+                'prenom' => $d->prenom,
+                'nom' => $d->nom,
+                'salle_nom' => $d->salle?->nom,
+                'current_grade_nom' => $d->grade?->nom_grade,
+                // Sans grade connu, le grade visé reste à écrire.
+                'proposed_grade_nom' => $d->grade
+                    ? $grades->first(fn ($g) => $g->federation_id === $d->grade->federation_id && $g->niveau > $d->grade->niveau)?->nom_grade
+                    : null,
+            ]);
     }
 
     /** Vrai si l'utilisateur est un maître (ne voit que l'onglet Soumission). */

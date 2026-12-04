@@ -180,6 +180,7 @@
         <a class="btn btn-sm btn-dark ms-auto" target="_blank" href="{{ route('admin.competitions.chrono', $competition) }}"><i class="fas fa-stopwatch me-1"></i> {{ __('messages.competitions.chrono') }}</a>
         @if($fightOrder->isNotEmpty())
             <a class="btn btn-sm btn-outline-dark" target="_blank" href="{{ route('admin.competitions.order.pdf', [$competition, 'aires' => $aires]) }}"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.competitions.order_pdf') }}</a>
+            <a class="btn btn-sm btn-success" target="_blank" href="{{ route('admin.competitions.order.pdf', [$competition, 'aires' => $aires, 'restants' => 1]) }}"><i class="fas fa-print me-1"></i> {{ __('messages.competitions.remaining_order_pdf') }}</a>
         @endif
     </div>
     {{-- Réglage de l'ordre : groupes dans l'ordre voulu, et enchaînement tour par tour ou groupe par groupe. --}}

@@ -44,6 +44,38 @@
     </div>
 </div>
 
+{{-- Maître : sa fiche de notation à imprimer, remplie avec ses candidats ou les disciples cochés. --}}
+@if($ficheDisciples !== null)
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold me-auto"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.grade_passages.fiche_mine') }}</span>
+                @if($session && $ficheCandidates)
+                    <a href="{{ route('admin.grade-passages.fiche-notation', ['session' => $session->id]) }}" target="_blank" class="btn btn-primary">{{ __('messages.grade_passages.fiche_my_candidates', ['count' => $ficheCandidates]) }}</a>
+                @endif
+                @if($ficheDisciples->isNotEmpty())
+                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#ficheDisciples">{{ __('messages.grade_passages.fiche_my_disciples', ['count' => $ficheDisciples->count()]) }}</button>
+                @endif
+                <a href="{{ route('admin.grade-passages.fiche-notation') }}" target="_blank" class="btn btn-outline-dark">{{ __('messages.grade_passages.fiche_blank') }}</a>
+            </div>
+            @if($ficheDisciples->isNotEmpty())
+                <form method="GET" action="{{ route('admin.grade-passages.fiche-notation') }}" target="_blank" id="ficheDisciples" class="collapse mt-3" data-no-spinner="1">
+                    @if($session)<input type="hidden" name="session" value="{{ $session->id }}">@endif
+                    <div class="small text-muted mb-2">{{ __('messages.grade_passages.fiche_disciples_help') }}</div>
+                    <label class="form-check mb-2 fw-semibold"><input type="checkbox" class="form-check-input" checked onchange="var on = this.checked; this.form.querySelectorAll('.js-fiche-d').forEach(function (c) { c.checked = on; });"> {{ __('messages.grade_passages.fiche_all') }}</label>
+                    <div class="row g-1 border rounded p-2 mb-2" style="max-height: 320px; overflow-y: auto;">
+                        @foreach($ficheDisciples as $d)
+                            <div class="col-12 col-md-6 col-xl-4"><label class="form-check"><input type="checkbox" class="form-check-input js-fiche-d" name="disciples[]" value="{{ $d->id }}" checked> {{ $d->prenom }} {{ mb_strtoupper($d->nom) }}
+                                <small class="text-muted">{{ $d->current_grade_nom ?? '-' }} → {{ $d->proposed_grade_nom ?? '…' }}</small></label></div>
+                        @endforeach
+                    </div>
+                    <button class="btn btn-primary"><i class="fas fa-print me-1"></i> {{ __('messages.grade_passages.fiche_print') }}</button>
+                </form>
+            @endif
+        </div>
+    </div>
+@endif
+
 @if(!$session)
     <div class="card border-0 shadow-sm"><div class="card-body text-muted">{{ __('messages.grade_passages.no_session') }}</div></div>
 @else

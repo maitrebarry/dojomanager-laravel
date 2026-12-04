@@ -115,6 +115,8 @@ class SalleDeriveeController extends Controller
     {
         $salle = Salle::with('ligue')->find($request->user()->salle_id);
         abort_unless($salle, 403, __('messages.salles_derivees.no_salle'));
+        // Réservé aux salles mères : c'est la ligue qui rattache la première salle dérivée.
+        abort_unless($salle->sallesDerivees()->exists(), 403, __('messages.salles_derivees.not_mere'));
 
         return $salle;
     }

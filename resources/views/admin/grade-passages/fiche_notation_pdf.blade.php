@@ -51,6 +51,7 @@
                 <td class="meta">
                     <strong>{{ $federation?->nom }}</strong><br>
                     {{ $ligue?->nom }}<br>
+                    @if($salle)<strong>Salle : {{ $salle->nom }}</strong><br>@endif
                     Feuille {{ $page }} / {{ $pages }}
                 </td>
             </tr>

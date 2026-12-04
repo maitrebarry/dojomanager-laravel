@@ -710,10 +710,17 @@ class CompetitionDrawController extends Controller
         $aires = min(10, max(1, $request->integer('aires', 1)));
         $order = FightOrder::for($competition, $aires);
         abort_if($order->isEmpty(), 404, __('messages.competitions.no_draw'));
+        // ?restants=1 : sans les combats joués ; chacun garde son numéro de passage et son aire.
+        $remaining = $request->boolean('restants');
+        if ($remaining) {
+            $order = $order->reject(fn ($f) => $f['combat']->vainqueur_athlete_id)->values();
+            abort_if($order->isEmpty(), 404, __('messages.competitions.all_played'));
+        }
 
         return Pdf::loadView('admin.competitions.pdf.ordre', [
             'competition' => $competition,
             'order' => $order,
+            'remaining' => $remaining,
             'aires' => $aires,
             'labels' => CompetitionController::categoryLabels($competition),
             'profile' => $competition->profile(),
@@ -731,8 +738,10 @@ class CompetitionDrawController extends Controller
         $others = $competition->sortedCategories()
             ->when($request->filled('category'), fn ($c) => $c->where('id', $request->integer('category')))
             ->filter(fn ($c) => !$c->tirage_at && $c->athletes->isNotEmpty())
+            // Combats restants : un athlète seul n'a rien à jouer.
+            ->reject(fn ($c) => $request->boolean('restants') && $c->athletes->count() < 2)
             ->values();
-        abort_if($categories->isEmpty() && $others->isEmpty(), 404, __('messages.competitions.no_draw'));
+        abort_if($categories->isEmpty() && $others->isEmpty(), 404, __($request->boolean('restants') ? 'messages.competitions.all_played' : 'messages.competitions.no_draw'));
 
         return Pdf::loadView('admin.competitions.pdf.tableaux', [
             'competition' => $competition,
@@ -752,6 +761,7 @@ class CompetitionDrawController extends Controller
         return Pdf::loadView('admin.competitions.pdf.combats', [
             'competition' => $competition,
             'categories' => $categories,
+            'remaining' => $request->boolean('restants'),
             'labels' => CompetitionController::categoryLabels($competition),
         ])->setPaper('a4', 'portrait')->stream('combats-' . $competition->id . '.pdf');
     }
@@ -766,6 +776,12 @@ class CompetitionDrawController extends Controller
             ->filter(fn ($c) => $c->tirage_at && $c->athletes->isNotEmpty())
             ->values();
         abort_if($required && $categories->isEmpty(), 404, __('messages.competitions.no_draw'));
+
+        // ?restants=1 : seulement les catégories qui ont encore un combat à jouer.
+        if ($request->boolean('restants') && $categories->isNotEmpty()) {
+            $categories = $categories->filter(fn ($c) => $c->combats->contains(fn ($f) => !$f->exempt && !$f->vainqueur_athlete_id))->values();
+            abort_if($required && $categories->isEmpty(), 404, __('messages.competitions.all_played'));
+        }
 
         return $categories;
     }
