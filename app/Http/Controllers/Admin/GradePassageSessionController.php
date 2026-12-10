@@ -87,13 +87,13 @@ class GradePassageSessionController extends Controller
         $user = $request->user();
 
         $sessions = GradePassageSession::visibleTo($user)
-            ->withCount('candidats')
+            ->withCount(['candidats' => fn ($q) => $this->onlyOwnSalle($q, $user)])
             ->orderByDesc('date_session')
             ->get();
 
         $selectedId = $request->integer('session') ?: $sessions->first()?->id;
         $session = $selectedId
-            ? GradePassageSession::visibleTo($user)->with('candidats')->find($selectedId)
+            ? GradePassageSession::visibleTo($user)->with(['candidats' => fn ($q) => $this->onlyOwnSalle($q, $user)])->find($selectedId)
             : null;
 
         $candidates = collect();
@@ -214,6 +214,7 @@ class GradePassageSessionController extends Controller
     public function saveExamNotes(Request $request, GradePassageSession $grade_passage, GradePassageCandidate $candidate): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $this->assertNotFinalised($grade_passage);
+        $this->guardCandidate($grade_passage, $candidate);
 
         $bareme = (int) ($grade_passage->bareme ?: 20);
 
@@ -268,7 +269,7 @@ class GradePassageSessionController extends Controller
 
         $added = 0;
         foreach ($validated['candidates'] as $row) {
-            $disciple = Disciple::with(['grade', 'salle'])->find($row['disciple_id']);
+            $disciple = Disciple::visibleTo($request->user())->with(['grade', 'salle'])->find($row['disciple_id']);
             if (!$disciple) {
                 continue;
             }
@@ -328,7 +329,7 @@ class GradePassageSessionController extends Controller
             403
         );
 
-        $grade_passage->load(['candidats' => fn ($q) => $q->orderBy('prenom')->orderBy('nom')]);
+        $grade_passage->load(['candidats' => fn ($q) => $this->onlyOwnSalle($q, request()->user())->orderBy('prenom')->orderBy('nom')]);
 
         return view('admin.grade-passages.show', [
             'session' => $grade_passage,
@@ -376,7 +377,7 @@ class GradePassageSessionController extends Controller
             'frais_participation' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $disciple = Disciple::with(['grade', 'salle'])->findOrFail($validated['disciple_id']);
+        $disciple = Disciple::visibleTo($request->user())->with(['grade', 'salle'])->findOrFail($validated['disciple_id']);
         $proposed = Grade::find($validated['proposed_grade_id']);
 
         if ($grade_passage->candidats()->where('candidate_type', 'DISCIPLE')->where('source_id', $disciple->id)->exists()) {
@@ -407,6 +408,7 @@ class GradePassageSessionController extends Controller
     public function removeCandidate(GradePassageSession $grade_passage, GradePassageCandidate $candidate): RedirectResponse
     {
         $this->assertNotFinalised($grade_passage);
+        $this->guardCandidate($grade_passage, $candidate);
         $candidate->delete();
 
         return back()->with('success', __('messages.grade_passages.candidate_removed'));
@@ -415,6 +417,7 @@ class GradePassageSessionController extends Controller
     public function pay(Request $request, GradePassageSession $grade_passage, GradePassageCandidate $candidate): RedirectResponse
     {
         $this->guardScope($grade_passage);
+        $this->guardCandidate($grade_passage, $candidate);
         $validated = $request->validate([
             'montant' => ['required', 'numeric', 'min:0.01'],
             'mode_paiement' => ['required', 'string', 'max:40'],
@@ -432,6 +435,7 @@ class GradePassageSessionController extends Controller
     public function evaluate(Request $request, GradePassageSession $grade_passage, GradePassageCandidate $candidate): RedirectResponse
     {
         $this->assertNotFinalised($grade_passage);
+        $this->guardCandidate($grade_passage, $candidate);
 
         $validated = $request->validate([
             'note_globale' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -458,6 +462,7 @@ class GradePassageSessionController extends Controller
     public function attestation(GradePassageSession $grade_passage, GradePassageCandidate $candidate)
     {
         $this->guardScope($grade_passage);
+        $this->guardCandidate($grade_passage, $candidate);
         abort_unless($candidate->statut === 'VALIDE', 404);
 
         $pdf = Pdf::loadView('admin.grade-passages.attestation_pdf', [
@@ -531,6 +536,22 @@ class GradePassageSessionController extends Controller
     }
 
     /** Vrai si l'utilisateur est un maître (ne voit que l'onglet Soumission). */
+    /**
+     * Une session réunit les candidats de toutes les salles de la ligue : un maître ne voit
+     * (et ne manipule) que ceux de sa salle.
+     */
+    private function onlyOwnSalle($query, $user)
+    {
+        return $this->isMaitre($user) ? $query->where('salle_id', $user->salle_id ?? 0) : $query;
+    }
+
+    private function guardCandidate(GradePassageSession $session, GradePassageCandidate $candidate): void
+    {
+        abort_unless((int) $candidate->session_id === (int) $session->id, 404);
+        $user = request()->user();
+        abort_if($this->isMaitre($user) && (int) $candidate->salle_id !== (int) $user->salle_id, 403, __('messages.out_of_scope'));
+    }
+
     private function isMaitre($user): bool
     {
         return ($user->role->value ?? $user->role) === 'maitre';
