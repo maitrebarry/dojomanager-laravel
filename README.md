@@ -130,6 +130,13 @@ examen (notation), finalisation, attestations PDF. Types de session `KEUP` (port
 par une ligue) et `DAN` (portée par une fédération), avec délégation possible des
 privilèges de validation/examen — logique reprise de la version Spring+React.
 
+**Validation des candidatures** : une candidature est **validée d'office dès que
+les frais de passage sont entièrement payés** (session gratuite : validée tout de
+suite) ; avant, elle reste « en attente ». Seules les candidatures validées
+apparaissent dans l'onglet Examen et peuvent être notées. Le résultat de l'examen
+(admis / ajourné) est distinct de la validation ; l'attestation est réservée aux
+admis. Un maître ne voit et ne soumet que les candidats de sa salle.
+
 Voir aussi § 5.1 et 5.2 pour la voie alternative de mise à jour des grades, ajoutée
 dans cette version Laravel.
 

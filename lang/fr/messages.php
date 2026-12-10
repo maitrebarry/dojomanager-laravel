@@ -904,6 +904,9 @@ return [
     ],
 
     'grade_passages' => [
+        'auto_validated' => 'La candidature est validée d\'office dès que les frais de passage sont entièrement payés.',
+        'not_validated' => 'Candidature non validée : les frais de passage ne sont pas entièrement payés.',
+        'exam_pending' => ':count candidature(s) en attente de paiement, pas encore à l\'examen',
         'title' => 'Passages de grade',
         'tab_submission' => 'Soumission',
         'tab_config' => 'Frais de passation & annonces',

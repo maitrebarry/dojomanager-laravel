@@ -60,6 +60,7 @@
         </div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <span class="badge bg-light text-dark">{{ __('messages.grade_passages.exam_progress', ['done' => $completion['evaluated'], 'total' => $completion['total']]) }}</span>
+            @if($pending)<span class="badge bg-warning text-dark" title="{{ __('messages.grade_passages.auto_validated') }}"><i class="fas fa-hourglass-half me-1"></i>{{ __('messages.grade_passages.exam_pending', ['count' => $pending]) }}</span>@endif
             @if($canManage && !$session->finalisee && $completion['complete'])
                 <span class="badge bg-success">{{ __('messages.grade_passages.exam_all_done') }}</span>
                 <form action="{{ route('admin.grade-passages.finalize', $session) }}" method="POST" class="d-inline m-0" onsubmit="return dojoConfirmAction(this, @json(__('messages.grade_passages.finalize_confirm')));">

@@ -188,7 +188,9 @@ class GradePassageSessionController extends Controller
 
         if ($session) {
             // On note les candidats dont le paiement est complet (fidèle au flux React).
-            $candidates = $session->candidats
+            // Seules les candidatures validées (frais soldés) passent l'examen.
+            $pending = $session->candidats->where('statut', '!=', 'VALIDE')->count();
+            $candidates = $session->candidats->where('statut', 'VALIDE')
                 ->sortBy([['salle_nom', 'asc'], ['prenom', 'asc'], ['nom', 'asc']])
                 ->values();
 
@@ -206,6 +208,7 @@ class GradePassageSessionController extends Controller
             'session' => $session,
             'candidates' => $candidates,
             'completion' => $completion,
+            'pending' => $pending ?? 0,
             'page_title' => __('messages.grade_passages.tab_exam'),
         ]);
     }
@@ -215,6 +218,7 @@ class GradePassageSessionController extends Controller
     {
         $this->assertNotFinalised($grade_passage);
         $this->guardCandidate($grade_passage, $candidate);
+        $this->assertValidated($candidate);
 
         $bareme = (int) ($grade_passage->bareme ?: 20);
 
@@ -240,7 +244,6 @@ class GradePassageSessionController extends Controller
             'moyenne_generale' => $moyenne,
             'note_globale' => $moyenne,
             'resultat' => $admis ? 'ADMIS' : 'AJOURNE',
-            'statut' => $admis ? 'VALIDE' : 'REFUSE',
         ]);
 
         if ($request->wantsJson() || $request->ajax()) {
@@ -248,7 +251,7 @@ class GradePassageSessionController extends Controller
                 'ok' => true,
                 'moyenne' => $moyenne,
                 'resultat' => $admis ? 'ADMIS' : 'AJOURNE',
-                'statut' => $admis ? 'VALIDE' : 'REFUSE',
+                'statut' => $candidate->statut,
             ]);
         }
 
@@ -293,7 +296,7 @@ class GradePassageSessionController extends Controller
                 'montant_paye' => 0,
                 'statut_paiement' => 'IMPAYE',
                 'statut' => 'EN_ATTENTE',
-            ]);
+            ])->recomputePayment();
             $added++;
         }
 
@@ -400,7 +403,7 @@ class GradePassageSessionController extends Controller
             'montant_paye' => 0,
             'statut_paiement' => 'IMPAYE',
             'statut' => 'EN_ATTENTE',
-        ]);
+        ])->recomputePayment();
 
         return back()->with('success', __('messages.grade_passages.candidate_added'));
     }
@@ -436,6 +439,7 @@ class GradePassageSessionController extends Controller
     {
         $this->assertNotFinalised($grade_passage);
         $this->guardCandidate($grade_passage, $candidate);
+        $this->assertValidated($candidate);
 
         $validated = $request->validate([
             'note_globale' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -445,7 +449,6 @@ class GradePassageSessionController extends Controller
         $candidate->update([
             'note_globale' => $validated['note_globale'] ?? null,
             'resultat' => $validated['resultat'],
-            'statut' => $validated['resultat'] === 'ADMIS' ? 'VALIDE' : 'REFUSE',
         ]);
 
         return back()->with('success', __('messages.grade_passages.evaluated'));
@@ -463,7 +466,7 @@ class GradePassageSessionController extends Controller
     {
         $this->guardScope($grade_passage);
         $this->guardCandidate($grade_passage, $candidate);
-        abort_unless($candidate->statut === 'VALIDE', 404);
+        abort_unless($candidate->resultat === 'ADMIS', 404);
 
         $pdf = Pdf::loadView('admin.grade-passages.attestation_pdf', [
             'session' => $grade_passage,
@@ -491,6 +494,8 @@ class GradePassageSessionController extends Controller
         $salle = $this->isMaitre($user) ? $user->salle : null;
         if ($this->isMaitre($user)) {
             $candidates = $candidates->filter(fn ($c) => $salle && (int) $c->salle_id === $salle->id)->values();
+        } else {
+            $candidates = $candidates->where('statut', 'VALIDE')->values();
         }
         if ($request->has('disciples')) {
             $ids = array_map('intval', (array) $request->query('disciples'));
@@ -543,6 +548,12 @@ class GradePassageSessionController extends Controller
     private function onlyOwnSalle($query, $user)
     {
         return $this->isMaitre($user) ? $query->where('salle_id', $user->salle_id ?? 0) : $query;
+    }
+
+    /** Notes et résultat : seulement pour une candidature validée (frais de passage soldés). */
+    private function assertValidated(GradePassageCandidate $candidate): void
+    {
+        abort_unless($candidate->statut === 'VALIDE', 422, __('messages.grade_passages.not_validated'));
     }
 
     private function guardCandidate(GradePassageSession $session, GradePassageCandidate $candidate): void

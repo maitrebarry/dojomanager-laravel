@@ -72,7 +72,11 @@ class GradePassageCandidate extends Model
         $paye = (float) $this->paiements()->sum('montant');
         $this->montant_paye = $paye;
         $reste = max(0, (float) $this->frais_participation - $paye);
-        $this->statut_paiement = $paye <= 0 ? 'IMPAYE' : ($reste > 0 ? 'PARTIEL' : 'PAYE');
+        // Rien à payer (session gratuite) = payé.
+        $this->statut_paiement = $reste <= 0 ? 'PAYE' : ($paye <= 0 ? 'IMPAYE' : 'PARTIEL');
+        // La candidature est validée d'office dès que les frais sont soldés ; le résultat de
+        // l'examen (ADMIS / AJOURNE) est à part, dans « resultat ».
+        $this->statut = $this->statut_paiement === 'PAYE' ? 'VALIDE' : 'EN_ATTENTE';
         $this->save();
     }
 

@@ -103,9 +103,12 @@
                         <td class="fw-semibold">{{ $c->fullName() }}<div class="text-muted small">{{ $c->salle_nom }}</div></td>
                         <td>{{ $c->current_grade_nom ?? '-' }} <i class="fas fa-arrow-right text-muted mx-1"></i> <strong>{{ $c->proposed_grade_nom ?? '-' }}</strong></td>
                         <td class="text-end">{{ number_format($c->montant_paye, 0, ',', ' ') }} / {{ number_format($c->frais_participation, 0, ',', ' ') }}</td>
-                        <td><span class="badge bg-{{ $c->paiementColor() }}">{{ $c->statut_paiement }}</span></td>
                         <td>
-                            <span class="badge bg-{{ $c->statutColor() }}">{{ $c->statut }}</span>
+                            <span class="badge bg-{{ $c->paiementColor() }}">{{ $c->statut_paiement }}</span>
+                            <span class="badge bg-{{ $c->statutColor() }}" title="{{ __('messages.grade_passages.auto_validated') }}">{{ $c->statut }}</span>
+                        </td>
+                        <td>
+                            @if($c->resultat)<span class="badge bg-{{ $c->resultat === 'ADMIS' ? 'success' : 'danger' }}">{{ $c->resultat }}</span>@else<span class="text-muted">-</span>@endif
                             @if($c->note_globale !== null)<div class="text-muted small">{{ $c->note_globale }}/100</div>@endif
                         </td>
                         <td class="text-end">
@@ -114,11 +117,11 @@
                                     @if($c->resteAPayer() > 0)
                                         <button type="button" class="btn btn-outline-success btn-pay" data-id="{{ $c->id }}" data-name="{{ $c->fullName() }}" data-reste="{{ $c->resteAPayer() }}" title="{{ __('messages.cotisations.pay') }}"><i class="fas fa-hand-holding-dollar"></i></button>
                                     @endif
-                                    @if(!$session->finalisee)
+                                    @if(!$session->finalisee && $c->statut === 'VALIDE')
                                         <button type="button" class="btn btn-outline-primary btn-eval" data-id="{{ $c->id }}" data-name="{{ $c->fullName() }}" title="{{ __('messages.grade_passages.evaluate') }}"><i class="fas fa-clipboard-check"></i></button>
                                     @endif
                                 @endif
-                                @if($c->statut === 'VALIDE')
+                                @if($c->resultat === 'ADMIS')
                                     <a href="{{ route('admin.grade-passages.candidats.attestation', [$session, $c]) }}" class="btn btn-outline-dark" title="{{ __('messages.grade_passages.attestation') }}"><i class="fas fa-award"></i></a>
                                 @endif
                                 @if(!$session->finalisee && Auth::user() && (Auth::user()->isSuperAdmin() || Auth::user()->hasPermission('PASSAGEGRADES_MANAGE')))
