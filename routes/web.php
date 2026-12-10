@@ -83,6 +83,13 @@ Route::middleware('auth')->group(function () {
         Route::get('licences/signature', [LicenceController::class, 'signatureCurrent'])->name('licences.signature');
         Route::post('licences/signature', [LicenceController::class, 'signatureSave'])->name('licences.signature.save');
 
+        // Licences régionales payantes : tarif de la ligue, paiement groupé, reçus
+        Route::get('licences-regionales', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'index'])->name('licences-regionales.index');
+        Route::post('licences-regionales/tarif', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'saveTarif'])->name('licences-regionales.tarif');
+        Route::post('licences-regionales/paiement', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'pay'])->name('licences-regionales.pay');
+        Route::get('licences-regionales/recus/{reference}', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'receipt'])->name('licences-regionales.receipt');
+        Route::delete('licences-regionales/recus/{reference}', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'destroy'])->name('licences-regionales.destroy');
+
         // Disciples (module cœur)
         // Filiation des salles : vue globale ligue / fédération
         Route::get('salles-arbre', [\App\Http\Controllers\Admin\SalleArbreController::class, 'index'])->name('salles-arbre.index');
@@ -109,6 +116,8 @@ Route::middleware('auth')->group(function () {
         Route::post('pratiquants/salles/{salle}/mere', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'setMere'])->name('pratiquants.salles.mere');
         Route::post('pratiquants/salles', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'storeSalle'])->name('pratiquants.salles.store');
         Route::post('pratiquants/maitres/{salle}', [\App\Http\Controllers\Admin\PratiquantSaisieController::class, 'storeMaitre'])->name('pratiquants.maitres.store');
+        Route::get('pratiquants/doublons', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'index'])->name('pratiquants.doublons');
+        Route::post('pratiquants/doublons/fusion', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'merge'])->name('pratiquants.doublons.merge');
         Route::get('pratiquants/photos', [\App\Http\Controllers\Admin\PratiquantController::class, 'photos'])->name('pratiquants.photos');
         Route::post('pratiquants/{disciple}/photo', [\App\Http\Controllers\Admin\PratiquantController::class, 'storePhoto'])->name('pratiquants.photo');
         Route::patch('disciples/{disciple}/archive', [DiscipleController::class, 'archive'])->name('disciples.archive');

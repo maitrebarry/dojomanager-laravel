@@ -115,6 +115,15 @@
         <button type="button" onclick="window.close()">✖ Fermer</button>
     </div>
 
+    @if(!empty($unpaid) && count($unpaid))
+        {{-- Licence régionale non payée : la carte n'est pas imprimée (bandeau masqué à l'impression). --}}
+        <div class="toolbar unpaid-banner" style="display: block; background: #fff3cd; color: #664d03; border: 1px solid #ffda6a; border-radius: 6px; padding: 8px 12px; font-size: 13px;">
+            <strong>{{ __('messages.licences_regionales.unpaid_skipped', ['count' => count($unpaid)]) }}</strong>
+            {{ collect($unpaid)->implode(', ') }}.
+            <a href="{{ $unpaidPayUrl }}" target="_blank" style="color: #664d03; font-weight: 700;">{{ __('messages.licences_regionales.pay_them') }}</a>
+        </div>
+    @endif
+
     @foreach($pairs as $pair)
         {{-- RECTO : intérieur pliable, 2 licences par page --}}
         <section class="mockup-page">

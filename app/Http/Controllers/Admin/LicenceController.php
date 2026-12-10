@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CeintureNoireManuelle;
 use App\Models\Disciple;
 use App\Models\Grade;
+use App\Models\LicencePaiement;
 use App\Models\Signature;
 use App\Models\User;
 use App\Support\Discipline;
@@ -40,7 +41,7 @@ class LicenceController extends Controller
         $this->middleware('admin');
     }
 
-    public function disciples(Request $request): View
+    public function disciples(Request $request): View|\Illuminate\Http\RedirectResponse
     {
         $ids = $this->parseIds($request->query('ids'));
         $userIds = $this->parseIds($request->query('user_ids'));
@@ -74,6 +75,18 @@ class LicenceController extends Controller
 
         $meta = $request->user()->licenceMeta();
         $role = strtolower((string) ($request->user()->role->value ?? $request->user()->role));
+
+        // Licence régionale : seulement les disciples dont la licence de l'année est payée à la ligue.
+        $unpaid = collect();
+        $ligueId = $request->user()->scopeContext()['ligue_id'] ?? null;
+        if ($role === 'ligue' && $ligueId && $disciples->isNotEmpty()) {
+            $paidIds = array_flip(LicencePaiement::paidDiscipleIds((int) $ligueId, now()->year, $disciples->pluck('id')->all()));
+            [$disciples, $unpaid] = $disciples->partition(fn (Disciple $d) => isset($paidIds[$d->id]));
+            if ($disciples->isEmpty() && $gestionnaires->isEmpty() && $manuelles->isEmpty()) {
+                return redirect()->route('admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')])
+                    ->with('error', __('messages.licences_regionales.unpaid_blocked', ['count' => $unpaid->count(), 'annee' => now()->year]));
+            }
+        }
         $issuerSignature = $this->currentSignature($request->user());
 
         $cards = $disciples->map(fn (Disciple $d) => $this->buildCard($d, $role, $meta, $issuerSignature))
@@ -89,6 +102,9 @@ class LicenceController extends Controller
             'official' => self::OFFICIAL,
             // Signature de repli (celle de l'émetteur connecté).
             'signature' => $issuerSignature?->signature_data,
+            // Disciples écartés faute de licence régionale payée (bandeau, non imprimé).
+            'unpaid' => $unpaid->map(fn (Disciple $d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->sort()->values(),
+            'unpaidPayUrl' => $unpaid->isEmpty() ? null : route('admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')]),
         ];
 
         // Maître → planche de cartes ; ligue / fédération / superadmin → maquette Kieup.

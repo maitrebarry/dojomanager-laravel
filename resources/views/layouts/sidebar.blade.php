@@ -79,6 +79,9 @@
                     <a class="nav-link {{ request()->routeIs('admin.cotisations-annuelles.*') ? 'active' : '' }}" href="{{ route('admin.cotisations-annuelles.index') }}">
                         <i class="fas fa-wallet"></i> <span class="nav-text">{{ __('messages.cotisations_annuelles.title') }}</span>
                     </a>
+                    <a class="nav-link {{ request()->routeIs('admin.licences-regionales.*') ? 'active' : '' }}" href="{{ route('admin.licences-regionales.index') }}">
+                        <i class="fas fa-id-card"></i> <span class="nav-text">{{ __('messages.licences_regionales.menu') }}</span>
+                    </a>
                 @endif
             @endif
 

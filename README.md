@@ -281,6 +281,45 @@ cascade) a été conçu et documenté en détail dans
 [`ABONNEMENT.md`](ABONNEMENT.md), à la demande explicite du club pour une mise en
 œuvre future — **non implémenté à ce jour**, le fichier sert de spécification.
 
+### 5.11. Licences régionales payantes
+
+Menu **Finances → Licences régionales** (rôles ligue et fédération, permission
+`COTISATION_MANAGE`). La carte de licence régionale d'un disciple ne s'imprime
+qu'une fois sa licence de l'année payée à la ligue :
+
+- la ligue fixe son **tarif pour l'année** (une licence payée vaut pour l'année
+  civile, à repayer l'année suivante ; pas de paiement partiel) ;
+- elle encaisse **par groupe** : une salle, la salle d'attente « SANS SALLE », ou
+  les disciples cochés dans **Pratiquants** (bouton « Payer les licences ») ; un
+  seul **reçu groupé** (PDF A4, numéro `LR<ligue>-<année>-0001`) pour tout le
+  groupe, annulable s'il a été saisi par erreur ;
+- depuis **Pratiquants**, le bouton des cartes n'imprime que les disciples payés :
+  les autres sont listés dans un bandeau (non imprimé) avec un lien pour encaisser
+  leur licence ; si aucun n'est payé, on arrive directement sur la page de paiement.
+
+Seules les cartes des disciples sont concernées : les cartes des ceintures noires
+(comptes et fiches manuelles) et les cartes fédérales ne sont pas bloquées.
+
+### 5.12. Doublons de disciples entre salles
+
+À la saisie, une même personne ne peut pas être enregistrée deux fois **dans la même
+salle**. La page **Pratiquants → Doublons** retrouve en plus les fiches de la
+circonscription qui semblent être la même personne **dans deux salles différentes**
+(par exemple un combattant placé dans « SANS SALLE » puis inscrit par son maître) :
+même prénom et nom (accents et majuscules ignorés) et date de naissance compatible
+(identique, même année quand l'une n'est connue qu'à l'année, ou inconnue). Deux
+homonymes nés à des dates différentes ne sont pas signalés.
+
+Pour chaque groupe, on choisit la fiche à garder et on **fusionne** : mensualités
+et leurs paiements, licences régionales, historique des grades, inscriptions et
+combats de compétition, passages de grade et cotisations annuelles passent sur la
+fiche gardée ; ses cases vides sont complétées (photo, téléphone, date de naissance
+précise, grade le plus élevé…) ; les autres fiches sont **archivées**, pas
+supprimées. Si la licence de la même année avait été payée sur deux fiches,
+l'application le signale pour annuler un reçu ou rembourser. Un bandeau dans
+Pratiquants et un repère « doublon ? » sur la page de paiement préviennent avant
+d'encaisser.
+
 ## 6. Structure du projet
 
 ```text

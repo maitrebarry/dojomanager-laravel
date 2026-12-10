@@ -75,6 +75,11 @@ class Disciple extends Model
         return $this->hasMany(Cotisation::class);
     }
 
+    public function licencePaiements(): HasMany
+    {
+        return $this->hasMany(LicencePaiement::class);
+    }
+
     /* -------------------- Scopes -------------------- */
 
     public function scopeActive(Builder $query): Builder

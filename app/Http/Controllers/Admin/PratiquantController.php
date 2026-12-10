@@ -52,12 +52,28 @@ class PratiquantController extends Controller
             ->filter(fn ($p) => !($text = trim((string) $request->query('q'))) || str_contains($p['key'], \App\Services\Competition\KnownAthletes::nameKey($text, '')))
             ->map(fn ($p) => $p + ['age' => $p['year'] ? $year - $p['year'] : null])->values();
 
+        $disciples = $query->with(['salle:id,nom', 'grade:id,nom_grade'])
+            ->orderBy('prenom')->orderBy('nom')->paginate(50)->withQueryString();
+
+        // Compte ligue : la carte régionale n'est imprimable qu'une fois la licence de l'année payée.
+        $licenceLigue = strtolower((string) ($user->role->value ?? $user->role)) === 'ligue' && $ligueId ? (int) $ligueId : null;
+        $paidIds = $licenceLigue
+            ? array_flip(\App\Models\LicencePaiement::paidDiscipleIds($licenceLigue, $year, $disciples->pluck('id')->all()))
+            : [];
+
+        // Fiches qui semblent être la même personne, toutes salles confondues.
+        $duplicates = \App\Support\DiscipleDuplicates::clusters(
+            Disciple::visibleTo($user)->whereNull('archived_at')->get(['id', 'prenom', 'nom', 'date_naissance'])
+        )->count();
+
         return view('admin.pratiquants.index', [
+            'licenceLigue' => $licenceLigue,
+            'paidIds' => $paidIds,
+            'duplicates' => $duplicates,
             'withoutSalle' => $withoutSalle,
             'canFillClub' => $ligueId && $user->hasPermission('DISCIPLE_CREATE'),
             'sallesNames' => $ligueId ? Salle::where('ligue_id', $ligueId)->orderBy('nom')->pluck('nom') : collect(),
-            'disciples' => $query->with(['salle:id,nom', 'grade:id,nom_grade'])
-                ->orderBy('prenom')->orderBy('nom')->paginate(50)->withQueryString(),
+            'disciples' => $disciples,
             'salles' => $this->salles($request),
             'grades' => Grade::orderBy('niveau')->get(['id', 'nom_grade']),
             'perSalle' => $perSalle,

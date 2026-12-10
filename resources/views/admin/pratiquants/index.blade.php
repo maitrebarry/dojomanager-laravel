@@ -24,11 +24,19 @@
     @endif
     <a href="{{ route('admin.pratiquants.photos', array_filter(['salle' => request('salle')])) }}" class="btn btn-dark shadow-sm"><i class="fas fa-camera me-1"></i> {{ __('messages.pratiquants.photos') }}</a>
     <a href="{{ route('admin.pratiquants.export', request()->query()) }}" class="btn btn-outline-success shadow-sm"><i class="fas fa-file-excel me-1"></i> {{ __('messages.pratiquants.export') }}</a>
+    <a href="{{ route('admin.pratiquants.doublons') }}" class="btn btn-outline-danger shadow-sm"><i class="fas fa-clone me-1"></i> {{ __('messages.doublons.menu') }}@if($duplicates) <span class="badge text-bg-danger">{{ $duplicates }}</span>@endif</a>
 @endsection
 
 @section('content')
 {{-- Pratiquants de la circonscription : consultation, export, cartes de licence, photos. --}}
 <p class="text-muted small">{{ __('messages.pratiquants.subtitle') }}</p>
+
+@if($duplicates)
+    <div class="alert alert-danger small d-flex flex-wrap align-items-center gap-2 py-2">
+        <i class="fas fa-clone"></i> {{ __('messages.doublons.banner', ['count' => $duplicates]) }}
+        <a href="{{ route('admin.pratiquants.doublons') }}" class="btn btn-sm btn-danger ms-auto">{{ __('messages.doublons.see') }}</a>
+    </div>
+@endif
 
 {{-- Salles avec maître / sans maître (créées d'après le club des combattants) : choix en haut,
      et liste déroulante des salles avec leur nombre de pratiquants dans les filtres. --}}
@@ -114,7 +122,10 @@
     <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-outline-secondary" id="selectPage">{{ __('messages.pratiquants.select_page') }}</button>
         <span class="small text-muted" id="selCount">0 {{ __('messages.pratiquants.selected') }}</span>
-        <button type="button" class="btn btn-sm btn-primary ms-auto" id="printCards" disabled><i class="fas fa-id-card me-1"></i> {{ __('messages.pratiquants.cards') }} (<span id="printCount">0</span>)</button>
+        @if($licenceLigue && Auth::user()->hasPermission('COTISATION_MANAGE'))
+            <button type="button" class="btn btn-sm btn-success ms-auto" id="payLicences" disabled><i class="fas fa-hand-holding-dollar me-1"></i> {{ __('messages.licences_regionales.pay_selected') }} (<span id="payLicCount">0</span>)</button>
+        @endif
+        <button type="button" class="btn btn-sm btn-primary {{ $licenceLigue && Auth::user()->hasPermission('COTISATION_MANAGE') ? '' : 'ms-auto' }}" id="printCards" disabled><i class="fas fa-id-card me-1"></i> {{ __('messages.pratiquants.cards') }} (<span id="printCount">0</span>)</button>
         <span class="small text-muted">{{ $disciples->total() }} {{ mb_strtolower(__('messages.pratiquants.total')) }}</span>
     </div>
     <div class="table-responsive">
@@ -129,12 +140,13 @@
                     <th>{{ __('messages.pratiquants.col_salle') }}</th>
                     <th>{{ __('messages.pratiquants.col_grade') }}</th>
                     <th>{{ __('messages.pratiquants.col_phone') }}</th>
+                    @if($licenceLigue)<th>{{ __('messages.licences_regionales.col_licence', ['annee' => $year]) }}</th>@endif
                 </tr>
             </thead>
             <tbody>
                 @forelse($disciples as $d)
                     <tr>
-                        <td><input type="checkbox" class="form-check-input js-pick" value="{{ $d->id }}"></td>
+                        <td><input type="checkbox" class="form-check-input js-pick" value="{{ $d->id }}" data-paid="{{ isset($paidIds[$d->id]) ? 1 : 0 }}"></td>
                         <td>
                             @if($d->photo_url)
                                 <img src="{{ $d->photo_url }}" alt="" class="rounded" style="width: 36px; height: 42px; object-fit: cover;">
@@ -148,9 +160,12 @@
                         <td>{{ $d->salle?->nom ?? '-' }}</td>
                         <td class="small">{{ $d->grade?->nom_grade ?? '-' }}</td>
                         <td class="small">{{ $d->telephone ?: '-' }}</td>
+                        @if($licenceLigue)
+                            <td>@if(isset($paidIds[$d->id]))<span class="badge text-bg-success">{{ __('messages.licences_regionales.status_paid_one') }}</span>@else<span class="badge text-bg-secondary">{{ __('messages.licences_regionales.status_unpaid_one') }}</span>@endif</td>
+                        @endif
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="text-center text-muted py-5">{{ __('messages.pratiquants.none') }}</td></tr>
+                    <tr><td colspan="{{ $licenceLigue ? 9 : 8 }}" class="text-center text-muted py-5">{{ __('messages.pratiquants.none') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -174,6 +189,19 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('selCount').textContent = n + ' ' + @js(__('messages.pratiquants.selected'));
         document.getElementById('printCount').textContent = n;
         button.disabled = !n;
+        if (payButton) {
+            var unpaid = checks.filter(function (c) { return c.checked && c.dataset.paid !== '1'; }).length;
+            document.getElementById('payLicCount').textContent = unpaid;
+            payButton.disabled = !unpaid;
+        }
+    }
+    // Licence régionale : payer celles des disciples cochés qui ne sont pas encore payées.
+    var payButton = document.getElementById('payLicences');
+    if (payButton) {
+        payButton.addEventListener('click', function () {
+            var unpaid = checks.filter(function (c) { return c.checked && c.dataset.paid !== '1'; }).map(function (c) { return c.value; });
+            if (unpaid.length) { window.location = @js(route('admin.licences-regionales.index')) + '?ids=' + unpaid.join(','); }
+        });
     }
     checks.forEach(function (c) { c.addEventListener('change', refresh); });
     document.getElementById('selectPage').addEventListener('click', function () {
