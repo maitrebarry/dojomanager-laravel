@@ -84,7 +84,7 @@ class AppServiceProvider extends ServiceProvider
             $defaults = [
                 [
                     'name' => env('DEFAULT_SUPERADMIN_NAME', 'Moustapha BARRY'),
-                    'email' => env('DEFAULT_SUPERADMIN_EMAIL', 'maitedjkbarry@icloud.com'),
+                    'email' => env('DEFAULT_SUPERADMIN_EMAIL', 'barrymoustapha485@gmail.com'),
                     'phone' => env('DEFAULT_SUPERADMIN_PHONE', '67205736'),
                     'password' => env('DEFAULT_SUPERADMIN_PASSWORD', 'superadmin123'),
                 ],

@@ -23,10 +23,10 @@ class DatabaseSeeder extends Seeder
     {
         // Super administrateur par défaut
         User::updateOrCreate(
-            ['email' => 'admin@dojomanager.local'],
+            ['email' => 'barrymoustapha485@gmail.com'],
             [
-                'name' => 'Super Admin',
-                'phone' => '70000000',
+                'name' => 'Moustapha BARRY',
+                'phone' => '67205736',
                 'password' => Hash::make('superadmin123'),
                 'role' => UserRole::SUPERADMIN->value,
                 'status' => UserStatus::ACTIVE->value,
