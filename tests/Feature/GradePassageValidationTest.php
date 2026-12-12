@@ -91,6 +91,28 @@ class GradePassageValidationTest extends TestCase
         $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.candidats.attestation', [$session, $candidate]))->assertNotFound();
     }
 
+    public function test_candidates_are_listed_by_grade_from_9th_to_1st_keup(): void
+    {
+        $session = $this->newSession(0);
+        $salle = $this->disciple->salle;
+        $grades = [];
+        foreach ([1 => '9e Keup', 5 => '5e Keup', 9 => '1er Keup'] as $niveau => $nom) {
+            $grades[$niveau] = Grade::create(['nom_grade' => $nom, 'ceinture' => 'C' . $niveau, 'type_grade' => 'KEUP', 'niveau' => $niveau * 10, 'federation_id' => $this->federation->id]);
+        }
+        // Ajoutés dans le désordre (et par ordre alphabétique inverse du grade).
+        foreach ([['Zeinab', 9], ['Amadou', 1], ['Moussa', 5], ['Bintou', 1]] as [$prenom, $niveau]) {
+            $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $this->disciple->id, 'nom' => 'TEST', 'prenom' => $prenom,
+                'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $grades[$niveau]->id,
+                'proposed_grade_nom' => $grades[$niveau]->nom_grade, 'statut' => 'VALIDE', 'statut_paiement' => 'PAYE']);
+        }
+        $order = ['Amadou TEST', 'Bintou TEST', 'Moussa TEST', 'Zeinab TEST'];
+
+        foreach ([route('admin.grade-passages.soumission', ['session' => $session->id]), route('admin.grade-passages.show', $session),
+            route('admin.grade-passages.examen', ['session' => $session->id])] as $url) {
+            $this->actingAs($this->ligueUser)->get($url)->assertOk()->assertSeeInOrder($order);
+        }
+    }
+
     public function test_free_session_validates_the_candidature_at_once(): void
     {
         $session = $this->newSession(0);

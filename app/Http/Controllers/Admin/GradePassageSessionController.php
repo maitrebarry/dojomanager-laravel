@@ -102,14 +102,15 @@ class GradePassageSessionController extends Controller
         $stats = ['candidatures' => 0, 'validees' => 0, 'evaluees' => 0, 'admis' => 0, 'attendus' => 0, 'paye' => 0, 'reste' => 0];
 
         if ($session) {
-            $candidates = $session->candidats->sortBy([['prenom', 'asc'], ['nom', 'asc']])->values();
+            $candidates = $this->byGrade($session->candidats);
 
             $existingIds = $candidates->where('candidate_type', 'DISCIPLE')->pluck('source_id')->filter()->all();
             $eligibles = Disciple::active()->visibleTo($user)
                 ->with(['grade:id,nom_grade,niveau', 'salle:id,nom'])
                 ->whereNotIn('id', $existingIds)
                 ->orderBy('prenom')->orderBy('nom')
-                ->get();
+                ->get()
+                ->sortBy(fn ($d) => $d->grade?->niveau ?? 0)->values(); // 9e Keup → 1er Keup
 
             $grades = Grade::visibleTo($user)
                 ->where('type_grade', $session->type_grade)
@@ -190,9 +191,7 @@ class GradePassageSessionController extends Controller
             // On note les candidats dont le paiement est complet (fidèle au flux React).
             // Seules les candidatures validées (frais soldés) passent l'examen.
             $pending = $session->candidats->where('statut', '!=', 'VALIDE')->count();
-            $candidates = $session->candidats->where('statut', 'VALIDE')
-                ->sortBy([['salle_nom', 'asc'], ['prenom', 'asc'], ['nom', 'asc']])
-                ->values();
+            $candidates = $this->byGrade($session->candidats->where('statut', 'VALIDE'), true);
 
             $total = $candidates->count();
             $evaluated = $candidates->whereNotNull('moyenne_generale')->count();
@@ -332,7 +331,8 @@ class GradePassageSessionController extends Controller
             403
         );
 
-        $grade_passage->load(['candidats' => fn ($q) => $this->onlyOwnSalle($q, request()->user())->orderBy('prenom')->orderBy('nom')]);
+        $grade_passage->load(['candidats' => fn ($q) => $this->onlyOwnSalle($q, request()->user())]);
+        $grade_passage->setRelation('candidats', $this->byGrade($grade_passage->candidats));
 
         return view('admin.grade-passages.show', [
             'session' => $grade_passage,
@@ -489,7 +489,7 @@ class GradePassageSessionController extends Controller
             ? GradePassageSession::visibleTo($user)->with('candidats')->findOrFail($request->integer('session'))
             : null;
         $candidates = $session
-            ? $session->candidats->sortBy([['salle_nom', 'asc'], ['prenom', 'asc'], ['nom', 'asc']])->values()
+            ? $this->byGrade($session->candidats, true)
             : collect();
         $salle = $this->isMaitre($user) ? $user->salle : null;
         if ($this->isMaitre($user)) {
@@ -527,6 +527,7 @@ class GradePassageSessionController extends Controller
 
         return Disciple::active()->visibleTo($user)->with(['grade', 'salle:id,nom'])
             ->orderBy('prenom')->orderBy('nom')->get()
+            ->sortBy(fn ($d) => $d->grade?->niveau ?? 0)->values() // 9e Keup → 1er Keup
             ->map(fn (Disciple $d) => (object) [
                 'id' => $d->id,
                 'prenom' => $d->prenom,
@@ -561,6 +562,24 @@ class GradePassageSessionController extends Controller
         abort_unless((int) $candidate->session_id === (int) $session->id, 404);
         $user = request()->user();
         abort_if($this->isMaitre($user) && (int) $candidate->salle_id !== (int) $user->salle_id, 403, __('messages.out_of_scope'));
+    }
+
+    /**
+     * Candidats rangés par grade visé, du 9e Keup au 1er Keup (puis les DAN : « niveau »
+     * croît sur toute la progression), puis par salle (feuilles d'examen) et par nom.
+     */
+    private function byGrade($candidates, bool $bySalle = false)
+    {
+        $levels = Grade::whereIn('id', $candidates->pluck('proposed_grade_id')->merge($candidates->pluck('current_grade_id'))->filter()->unique())
+            ->pluck('niveau', 'id');
+
+        return $candidates->sortBy(fn ($c) => [
+            // Grade visé ; à défaut, celui qui suit le grade actuel ; sans grade : en tête (vers le 9e Keup).
+            $levels[$c->proposed_grade_id] ?? (isset($levels[$c->current_grade_id]) ? $levels[$c->current_grade_id] + 1 : 0),
+            $bySalle ? mb_strtolower((string) $c->salle_nom) : '',
+            mb_strtolower((string) $c->prenom),
+            mb_strtolower((string) $c->nom),
+        ])->values();
     }
 
     private function isMaitre($user): bool

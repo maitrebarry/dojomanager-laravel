@@ -257,6 +257,7 @@ class DiscipleGradeController extends Controller
             ->with(['grade', 'salle.ligue.federation'])
             ->orderBy('prenom')->orderBy('nom')
             ->get()
+            ->sortBy(fn (Disciple $d) => $d->grade?->niveau ?? 0)->values() // par grade : 9e Keup → 1er Keup
             ->map(fn (Disciple $d) => (object) [
                 'disciple' => $d,
                 'nextGrade' => $sequence->firstWhere('id', $nextGradeMap[$d->grade_id ?? 0] ?? null),
