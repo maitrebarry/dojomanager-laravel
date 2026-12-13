@@ -730,6 +730,13 @@
                 $currentPageTitle = $page_title ?? trim($__env->yieldContent('title'));
             @endphp
 
+            @if(auth()->user()?->isReadOnly())
+                <div class="alert alert-secondary py-2 small d-flex align-items-center gap-2">
+                    <i class="fas fa-eye"></i>
+                    <span>{{ __('messages.read_only.banner', ['fonction' => \App\Shared\Enums\UserRole::fonctionLabel(auth()->user()->fonction)]) }}</span>
+                </div>
+            @endif
+
             @if ($hasLayoutContent)
                 @yield('layout_content')
             @else
@@ -758,6 +765,7 @@
                         </div>
                     </div>
                 @endif
+
 
                 @yield('content')
             @endif

@@ -144,6 +144,23 @@ enum UserRole: string
         };
     }
 
+    /** Fonctions du bureau d'une ligue, dans l'ordre protocolaire. */
+    public const LIGUE_BUREAU = ['PRESIDENT_LIGUE', 'VP1_LIGUE', 'VP2_LIGUE', 'VP3_LIGUE', 'SEGAL_LIGUE', 'TRESORIER_LIGUE', 'DTN_LIGUE'];
+
+    /** Vice-présidents de ligue : vision globale de leur ligue, en lecture seule. */
+    public const READ_ONLY_FUNCTIONS = ['VP1_LIGUE', 'VP2_LIGUE', 'VP3_LIGUE'];
+
+    /** Libellé lisible d'une fonction (PRESIDENT_LIGUE → « Président de la ligue »). */
+    public static function fonctionLabel(?string $fonction): ?string
+    {
+        if (blank($fonction)) {
+            return null;
+        }
+        $key = 'messages.fonctions.' . strtoupper($fonction);
+
+        return __($key) !== $key ? __($key) : $fonction;
+    }
+
     /**
      * Options de fonction pour un rôle cible, selon l'émetteur
      * (copie fidèle de getFunctionOptions de Parametres.jsx).
@@ -152,7 +169,7 @@ enum UserRole: string
     {
         $adminFunctions = ['PRESIDENT', 'SEGAL', 'DTN', 'TRESORIER'];
         $adminDelegate = ['SEGAL', 'DTN', 'TRESORIER'];
-        $ligueFunctions = ['PRESIDENT_LIGUE', 'SEGAL_LIGUE', 'DTN_LIGUE', 'TRESORIER_LIGUE'];
+        $ligueFunctions = self::LIGUE_BUREAU;
 
         if (!$user) {
             return [];

@@ -448,6 +448,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     // Options de fonction par rôle cible (président fédération/ligue, délégués…), fidèle à getFunctionOptions.
     var USER_FUNCTION_OPTIONS = @json($functionOptions ?? []);
+    var USER_FUNCTION_LABELS = @json(__('messages.fonctions'));
 
     // Reconstruit la liste des fonctions selon le rôle sélectionné.
     function updateFonctionOptions(role) {
@@ -458,7 +459,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var current = sel.value;
         sel.innerHTML = '<option value="">{{ __('messages.parametres.function_none') }}</option>';
         opts.forEach(function (f) {
-            var o = document.createElement('option'); o.value = f; o.textContent = f; sel.appendChild(o);
+            var o = document.createElement('option'); o.value = f; o.textContent = USER_FUNCTION_LABELS[f] || f; sel.appendChild(o);
         });
         if (opts.indexOf(current) !== -1) sel.value = current;
         wrap.style.display = opts.length ? '' : 'none';

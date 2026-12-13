@@ -167,17 +167,32 @@ class PratiquantController extends Controller
      */
     private function responsables(Request $request)
     {
+        $rank = fn (User $u) => match ($u->role) {
+            'federation' => 0,
+            'ligue' => 1,
+            default => 2,
+        };
+        $fonctionRank = fn (User $u) => ($i = array_search(strtoupper((string) $u->fonction), \App\Shared\Enums\UserRole::LIGUE_BUREAU, true)) === false ? 99 : $i;
+
         return User::visibleTo($request->user())
-            ->whereIn('role', ['ligue', 'maitre'])
+            ->whereIn('role', ['federation', 'ligue', 'maitre'])
+            ->where('status', 'active')
             ->with(['salle:id,nom', 'ligue:id,nom', 'grade:id,nom_grade'])
-            ->get(['id', 'name', 'role', 'salle_id', 'ligue_id', 'grade_id', 'avatar'])
-            ->sortBy(fn (User $u) => [$u->role === 'ligue' ? 0 : 1, mb_strtolower((string) $u->salle?->nom), mb_strtolower($u->name)])
+            ->get(['id', 'name', 'role', 'fonction', 'salle_id', 'ligue_id', 'grade_id', 'avatar'])
+            ->sortBy(fn (User $u) => [$rank($u), mb_strtolower((string) $u->ligue?->nom), $fonctionRank($u), mb_strtolower((string) $u->salle?->nom), mb_strtolower($u->name)])
             ->values()
             ->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
                 'grade' => collect([
-                    $u->role === 'ligue' ? __('messages.pratiquants.photos_role_ligue', ['ligue' => $u->ligue?->nom]) : __('messages.pratiquants.photos_role_maitre', ['salle' => $u->salle?->nom]),
+                    match ($u->role) {
+                        'federation' => \App\Shared\Enums\UserRole::fonctionLabel($u->fonction) ?? __('messages.pratiquants.photos_role_federation'),
+                        'ligue' => __('messages.pratiquants.photos_role_ligue', [
+                            'fonction' => \App\Shared\Enums\UserRole::fonctionLabel($u->fonction) ?? __('messages.pratiquants.photos_role_ligue_default'),
+                            'ligue' => $u->ligue?->nom,
+                        ]),
+                        default => __('messages.pratiquants.photos_role_maitre', ['salle' => $u->salle?->nom]),
+                    },
                     $u->grade?->nom_grade,
                 ])->filter()->implode(' · '),
                 'photo' => self::fileUrl($u->avatar),
@@ -187,7 +202,7 @@ class PratiquantController extends Controller
     /** Photo d'un maître ou d'un responsable de ligue (déjà recadrée au format carte par le navigateur). */
     public function storeResponsablePhoto(Request $request, User $user): JsonResponse
     {
-        abort_unless(in_array($user->role->value ?? $user->role, ['ligue', 'maitre'], true)
+        abort_unless(in_array($user->role->value ?? $user->role, ['federation', 'ligue', 'maitre'], true)
             && User::visibleTo($request->user())->whereKey($user->id)->exists(), 403);
         $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096']]);
 
@@ -204,7 +219,7 @@ class PratiquantController extends Controller
         return response()->json(['ok' => true, 'photo' => self::fileUrl($path)]);
     }
 
-    private static function fileUrl(?string $path): ?string
+    public static function fileUrl(?string $path): ?string
     {
         if (empty($path)) {
             return null;

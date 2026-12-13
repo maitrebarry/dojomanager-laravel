@@ -129,6 +129,13 @@ class User extends Authenticatable
         return $this->role instanceof UserRole ? $this->role->value : (string) $this->role;
     }
 
+    /** Vice-président de ligue : il voit toute sa ligue mais ne modifie rien. */
+    public function isReadOnly(): bool
+    {
+        return $this->roleValue() === UserRole::LIGUE->value
+            && in_array(strtoupper((string) $this->fonction), UserRole::READ_ONLY_FUNCTIONS, true);
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role && $this->roleValue() === UserRole::SUPERADMIN->value;

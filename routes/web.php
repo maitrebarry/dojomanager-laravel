@@ -99,6 +99,19 @@ Route::middleware('auth')->group(function () {
         Route::get('salles-derivees/{salle}/disciples', [\App\Http\Controllers\Admin\SalleDeriveeController::class, 'disciples'])->name('salles-derivees.disciples');
         Route::post('salles-derivees', [\App\Http\Controllers\Admin\SalleDeriveeController::class, 'store'])->name('salles-derivees.store');
 
+        // Salles mères de la ligue : désignation, responsable, salles affiliées
+        Route::get('salles-meres', [\App\Http\Controllers\Admin\SalleMereController::class, 'index'])->name('salles-meres.index');
+        Route::post('salles-meres', [\App\Http\Controllers\Admin\SalleMereController::class, 'designate'])->name('salles-meres.designate');
+        Route::delete('salles-meres/{salle}', [\App\Http\Controllers\Admin\SalleMereController::class, 'undesignate'])->name('salles-meres.undesignate');
+        Route::post('salles-meres/{salle}/affiliees', [\App\Http\Controllers\Admin\SalleMereController::class, 'attach'])->name('salles-meres.attach');
+        Route::delete('salles-meres/affiliees/{salle}', [\App\Http\Controllers\Admin\SalleMereController::class, 'detach'])->name('salles-meres.detach');
+
+        // Bureau de la ligue : président, vice-présidents (lecture seule), secrétaire, trésorier, DTN
+        Route::get('bureau-ligue', [\App\Http\Controllers\Admin\BureauLigueController::class, 'index'])->name('bureau-ligue.index');
+        Route::post('bureau-ligue', [\App\Http\Controllers\Admin\BureauLigueController::class, 'store'])->name('bureau-ligue.store');
+        Route::patch('bureau-ligue/{user}', [\App\Http\Controllers\Admin\BureauLigueController::class, 'update'])->name('bureau-ligue.update');
+        Route::delete('bureau-ligue/{user}', [\App\Http\Controllers\Admin\BureauLigueController::class, 'destroy'])->name('bureau-ligue.destroy');
+
         // Pratiquants de la circonscription (ligue / fédération) et photos en série
         Route::get('pratiquants', [\App\Http\Controllers\Admin\PratiquantController::class, 'index'])->name('pratiquants.index');
         Route::get('pratiquants/export.xlsx', [\App\Http\Controllers\Admin\PratiquantController::class, 'export'])->name('pratiquants.export');

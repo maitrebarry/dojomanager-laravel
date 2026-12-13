@@ -32,7 +32,7 @@
             @endif
 
             {{-- Seulement le maître d'une salle mère (des salles en dérivent, rattachées par la ligue). --}}
-            @if($menu(null, ['maitre']) && $u?->salle_id && \App\Models\Salle::where('salle_mere_id', $u->salle_id)->exists())
+            @if($menu(null, ['maitre']) && $u?->salle_id && \App\Models\Salle::find($u->salle_id)?->isMere())
                 <a class="nav-link {{ request()->routeIs('admin.salles-derivees.*') ? 'active' : '' }}" href="{{ route('admin.salles-derivees.index') }}">
                     <i class="fas fa-sitemap"></i> <span class="nav-text">{{ __('messages.salles_derivees.menu') }}</span>
                 </a>
@@ -41,6 +41,15 @@
             @if($menu(null, ['federation', 'ligue']))
                 <a class="nav-link {{ request()->routeIs('admin.salles-arbre.*') ? 'active' : '' }}" href="{{ route('admin.salles-arbre.index') }}">
                     <i class="fas fa-sitemap"></i> <span class="nav-text">{{ __('messages.salles_arbre.menu') }}</span>
+                </a>
+            @endif
+
+            @if($menu(null, ['federation', 'ligue']))
+                <a class="nav-link {{ request()->routeIs('admin.salles-meres.*') ? 'active' : '' }}" href="{{ route('admin.salles-meres.index') }}">
+                    <i class="fas fa-house-flag"></i> <span class="nav-text">{{ __('messages.salles_meres.menu') }}</span>
+                </a>
+                <a class="nav-link {{ request()->routeIs('admin.bureau-ligue.*') ? 'active' : '' }}" href="{{ route('admin.bureau-ligue.index') }}">
+                    <i class="fas fa-people-group"></i> <span class="nav-text">{{ __('messages.bureau_ligue.menu') }}</span>
                 </a>
             @endif
 

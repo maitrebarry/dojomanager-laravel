@@ -327,6 +327,36 @@ l'application le signale pour annuler un reçu ou rembourser. Un bandeau dans
 Pratiquants et un repère « doublon ? » sur la page de paiement préviennent avant
 d'encaisser.
 
+### 5.13. Bureau de la ligue et vice-présidents en lecture seule
+
+La page **Bureau de la ligue** (menu de la ligue et de la fédération, qui choisit
+la ligue) enregistre les membres du bureau : président, 1er, 2e et 3e
+vice-présidents, secrétaire général, trésorier et DTN. Chaque fonction n'est tenue
+que par une personne à la fois. Chaque membre reçoit un compte de rôle ligue ; il
+se connecte avec son téléphone et un mot de passe à 6 chiffres, affiché une seule
+fois. Un compte de la ligue qui existe déjà peut recevoir une fonction depuis la
+liste. Retirer un membre désactive son compte.
+
+Les **vice-présidents** voient toute leur ligue, comme le président, mais **en
+lecture seule** : toute modification est refusée, sauf la déconnexion, la langue,
+le profil et le mot de passe. Un bandeau le rappelle sur chaque page.
+
+Les membres du bureau apparaissent avec leur fonction dans **Pratiquants → Photos →
+« Maîtres et membres des bureaux »**, pour la photo de leur carte.
+
+### 5.14. Salles mères
+
+La page **Salles mères** permet de :
+
+- désigner une salle comme salle mère, même avant d'y rattacher une salle ;
+- enregistrer son **responsable** : nom, téléphone, grade et compte de maître ;
+- rattacher ou détacher ses **salles affiliées**, qui doivent être de la même ligue,
+  sans boucle possible.
+
+Dès qu'une salle est désignée, son maître voit l'espace « Mes salles affiliées ».
+La migration `2026_12_13_000002` désigne comme mères les salles qui ont déjà des
+salles dérivées.
+
 ## 6. Structure du projet
 
 ```text

@@ -41,12 +41,20 @@ class Salle extends Model
         'ligue_id',
         'maitre_id',
         'salle_mere_id',
+        'est_mere',
     ];
 
     protected $casts = [
         'mensualite' => 'decimal:2',
         'active' => 'boolean',
+        'est_mere' => 'boolean',
     ];
+
+    /** Salle mère : désignée par la ligue, ou des salles y sont déjà rattachées. */
+    public function isMere(): bool
+    {
+        return $this->est_mere || $this->sallesDerivees()->exists();
+    }
 
     public function ligue(): BelongsTo
     {
