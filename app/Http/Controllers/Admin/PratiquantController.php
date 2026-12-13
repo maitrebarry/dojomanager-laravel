@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Disciple;
 use App\Models\Grade;
 use App\Models\Salle;
+use App\Models\User;
 use App\Support\ImageOrientation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,7 @@ class PratiquantController extends Controller
         $this->middleware('auth');
         $this->middleware('admin');
         $this->middleware('permission:DISCIPLE_READ');
-        $this->middleware('permission:DISCIPLE_UPDATE')->only('storePhoto');
+        $this->middleware('permission:DISCIPLE_UPDATE')->only(['storePhoto', 'storeResponsablePhoto']);
         $this->middleware('permission:DISCIPLE_CREATE')->only(['toRegister', 'register', 'registerWithoutSalle']);
     }
 
@@ -112,9 +113,11 @@ class PratiquantController extends Controller
     public function photos(Request $request): View
     {
         $salles = $this->salles($request);
-        $salleId = $request->integer('salle') ?: ($salles->count() === 1 ? $salles->first()->id : null);
+        // « responsables » : les maîtres des salles et les responsables de ligue (photo de leur carte).
+        $responsables = $request->query('salle') === 'responsables';
+        $salleId = $responsables ? null : ($request->integer('salle') ?: ($salles->count() === 1 ? $salles->first()->id : null));
 
-        $disciples = $salleId === null ? collect() : Disciple::visibleTo($request->user())
+        $disciples = $responsables ? $this->responsables($request) : ($salleId === null ? collect() : Disciple::visibleTo($request->user())
             ->whereNull('archived_at')->where('salle_id', $salleId)
             ->with('grade:id,nom_grade')->orderBy('prenom')->orderBy('nom')->get()
             ->map(fn (Disciple $d) => [
@@ -122,7 +125,7 @@ class PratiquantController extends Controller
                 'name' => trim($d->prenom . ' ' . mb_strtoupper($d->nom)),
                 'grade' => $d->grade?->nom_grade,
                 'photo' => $d->photo_url,
-            ]);
+            ]));
 
         $ligueId = $request->user()->scopeContext()['ligue_id'] ?? null;
         $withoutSalle = $ligueId && $request->user()->hasPermission('DISCIPLE_CREATE')
@@ -130,6 +133,7 @@ class PratiquantController extends Controller
             : 0;
 
         return view('admin.pratiquants.photos', [
+            'responsables' => $responsables,
             'withoutSalle' => $withoutSalle,
             'salles' => $salles,
             'salleId' => $salleId,
@@ -155,6 +159,58 @@ class PratiquantController extends Controller
             description: 'Photo prise en série : ' . $disciple->prenom . ' ' . $disciple->nom);
 
         return response()->json(['ok' => true, 'photo' => $disciple->fresh()->photo_url]);
+    }
+
+    /**
+     * Maîtres des salles et responsables de ligue du périmètre, pour la photo de leur carte de
+     * licence régionale : elle devient la photo de leur compte (users.avatar), celle de la carte.
+     */
+    private function responsables(Request $request)
+    {
+        return User::visibleTo($request->user())
+            ->whereIn('role', ['ligue', 'maitre'])
+            ->with(['salle:id,nom', 'ligue:id,nom', 'grade:id,nom_grade'])
+            ->get(['id', 'name', 'role', 'salle_id', 'ligue_id', 'grade_id', 'avatar'])
+            ->sortBy(fn (User $u) => [$u->role === 'ligue' ? 0 : 1, mb_strtolower((string) $u->salle?->nom), mb_strtolower($u->name)])
+            ->values()
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'grade' => collect([
+                    $u->role === 'ligue' ? __('messages.pratiquants.photos_role_ligue', ['ligue' => $u->ligue?->nom]) : __('messages.pratiquants.photos_role_maitre', ['salle' => $u->salle?->nom]),
+                    $u->grade?->nom_grade,
+                ])->filter()->implode(' · '),
+                'photo' => self::fileUrl($u->avatar),
+            ]);
+    }
+
+    /** Photo d'un maître ou d'un responsable de ligue (déjà recadrée au format carte par le navigateur). */
+    public function storeResponsablePhoto(Request $request, User $user): JsonResponse
+    {
+        abort_unless(in_array($user->role->value ?? $user->role, ['ligue', 'maitre'], true)
+            && User::visibleTo($request->user())->whereKey($user->id)->exists(), 403);
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096']]);
+
+        if ($user->avatar && !str_starts_with($user->avatar, 'http') && Storage::disk('public')->exists($user->avatar)) {
+            Storage::disk('public')->delete($user->avatar);
+        }
+        $path = $request->file('photo')->store('users/avatars', 'public');
+        ImageOrientation::fix(Storage::disk('public')->path($path));
+        $user->forceFill(['avatar' => $path])->save();
+
+        ActivityLog::log(action: 'update', subject: 'User', subjectId: $user->id,
+            description: 'Photo de carte prise en série : ' . $user->name);
+
+        return response()->json(['ok' => true, 'photo' => self::fileUrl($path)]);
+    }
+
+    private static function fileUrl(?string $path): ?string
+    {
+        if (empty($path)) {
+            return null;
+        }
+
+        return str_starts_with($path, 'http') ? $path : Storage::disk('public')->url($path);
     }
 
     /**

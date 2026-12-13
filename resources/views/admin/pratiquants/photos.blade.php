@@ -29,9 +29,10 @@
     <label class="fw-semibold">{{ __('messages.pratiquants.photos_salle') }}</label>
     <select name="salle" class="form-select w-auto" onchange="this.form.submit()">
         <option value="">—</option>
+        <option value="responsables" @selected($responsables)>👤 {{ __('messages.pratiquants.photos_responsables') }}</option>
         @foreach($salles as $salle)<option value="{{ $salle->id }}" @selected($salleId === $salle->id)>{{ $salle->nom }}</option>@endforeach
     </select>
-    @if($salleId)
+    @if($salleId || $responsables)
         <label class="form-check-label ms-2"><input type="checkbox" class="form-check-input me-1" id="onlyMissing" checked> {{ __('messages.pratiquants.photos_only_missing') }}</label>
         <span class="badge text-bg-light border ms-auto" id="progress"></span>
     @endif
@@ -46,7 +47,11 @@
     </form>
 @endif
 
-@if(!$salleId)
+@if($responsables)
+    <div class="alert alert-info small"><i class="fas fa-id-card me-1"></i> {{ __('messages.pratiquants.photos_responsables_help') }}</div>
+@endif
+
+@if(!$salleId && !$responsables)
     <div class="alert alert-info">{{ __('messages.pratiquants.photos_choose_salle') }}</div>
 @elseif($disciples->isEmpty())
     <div class="alert alert-warning">{{ __('messages.pratiquants.none') }}</div>
@@ -85,7 +90,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var people = @json($disciples->values());
-    var uploadUrl = @js(route('admin.pratiquants.photo', ['disciple' => '__ID__']));
+    var uploadUrl = @js($responsables ? route('admin.pratiquants.responsable.photo', ['user' => '__ID__']) : route('admin.pratiquants.photo', ['disciple' => '__ID__']));
     var token = @js(csrf_token());
     var video = document.getElementById('video'), list = document.getElementById('people');
     var onlyMissing = document.getElementById('onlyMissing');

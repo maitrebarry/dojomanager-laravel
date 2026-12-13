@@ -59,6 +59,7 @@ class User extends Authenticatable
         'federation_id',
         'ligue_id',
         'salle_id',
+        'disciple_id',
         'grade_id',
         'fonction',
         'date_naissance',
@@ -89,6 +90,12 @@ class User extends Authenticatable
     public function ligue(): BelongsTo
     {
         return $this->belongsTo(Ligue::class);
+    }
+
+    /** Fiche de disciple de la même personne (maître qui est aussi athlète), s'il y en a une. */
+    public function disciple(): BelongsTo
+    {
+        return $this->belongsTo(Disciple::class);
     }
 
     public function salle(): BelongsTo

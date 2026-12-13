@@ -266,6 +266,8 @@ class CotisationAnnuelleController extends Controller
             ->whereIn('role', User::TENANT_ROLES)
             ->whereHas('salle')
             ->whereHas('grade', fn ($q) => $q->where('type_grade', 'DAN'))
+            // Maître qui est aussi athlète ceinture noire : déjà compté avec les disciples.
+            ->where(fn ($q) => $q->whereNull('disciple_id')->orWhereDoesntHave('disciple', fn ($d) => $d->whereNull('archived_at')->whereHas('grade', fn ($g) => $g->where('type_grade', 'DAN'))))
             ->with(['grade', 'federation', 'ligue', 'salle.ligue.federation'])
             ->get()
             ->each(function (User $u) use ($cotisation, $montant) {

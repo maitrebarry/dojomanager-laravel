@@ -122,6 +122,32 @@ class LicenceRegionaleTest extends TestCase
         $this->assertSame(0, LicencePaiement::count());
     }
 
+    public function test_ligue_takes_the_card_photo_of_its_maitres_and_officials(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $maitre = User::factory()->create(['name' => 'Ousmane MAITRE', 'role' => 'maitre', 'salle_id' => $this->salle->id, 'ligue_id' => $this->ligue->id, 'status' => 'active']);
+        $otherLigue = Ligue::create(['nom' => 'Autre ligue', 'federation_id' => $this->ligue->federation_id]);
+        $stranger = User::factory()->create(['name' => 'Awa ETRANGERE', 'role' => 'maitre', 'ligue_id' => $otherLigue->id, 'status' => 'active']);
+
+        $this->actingAs($this->ligueUser)->get(route('admin.pratiquants.photos', ['salle' => 'responsables']))
+            ->assertOk()->assertSee('Ousmane MAITRE')->assertSee($this->ligueUser->name)->assertDontSee('Awa ETRANGERE');
+
+        $photo = \Illuminate\Http\UploadedFile::fake()->image('photo.jpg', 600, 750);
+        $this->actingAs($this->ligueUser)->post(route('admin.pratiquants.responsable.photo', $maitre), ['photo' => $photo])
+            ->assertOk()->assertJson(['ok' => true]);
+        $avatar = $maitre->fresh()->avatar;
+        $this->assertNotNull($avatar);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($avatar);
+
+        // Hors de la ligue : refusé.
+        $this->actingAs($this->ligueUser)->post(route('admin.pratiquants.responsable.photo', $stranger), ['photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg')])
+            ->assertForbidden();
+
+        // La photo est sur sa carte de licence régionale.
+        $this->actingAs($this->ligueUser)->get(route('admin.licences.disciples', ['user_ids' => $maitre->id]))
+            ->assertOk()->assertSee('Ousmane')->assertSee('data:image/jpeg;base64', false);
+    }
+
     public function test_duplicates_across_salles_are_detected_and_merged(): void
     {
         LicenceTarif::create(['ligue_id' => $this->ligue->id, 'annee' => now()->year, 'montant' => 2000]);

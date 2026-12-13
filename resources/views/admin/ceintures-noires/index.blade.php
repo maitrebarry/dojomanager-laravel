@@ -11,6 +11,13 @@
 @endsection
 
 @section('content')
+@php $canUpdate = Auth::user() && (Auth::user()->isSuperAdmin() || Auth::user()->hasPermission('CEINTURESNOIRES_UPDATE')); @endphp
+@if(session('maitre_account'))
+    <div class="alert alert-success d-flex align-items-center gap-2"><i class="fas fa-key fa-lg"></i> <div>{{ session('maitre_account') }}</div></div>
+@endif
+@if($ceinturesNoires->whereNotNull('match')->isNotEmpty())
+    <div class="alert alert-warning small"><i class="fas fa-clone me-1"></i> {{ __('messages.ceintures_noires.matches_banner', ['count' => $ceinturesNoires->whereNotNull('match')->count()]) }}</div>
+@endif
 <div class="card card-navbar shadow-sm">
     <div class="card-header card-header-navbar py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <form method="GET" action="{{ route('admin.ceintures-noires.index') }}" class="flex-grow-1" id="filterForm" style="max-width: 420px;">
@@ -41,7 +48,7 @@
                     <th>{{ __('messages.grade') }}</th>
                     <th>{{ __('messages.salle') }}</th>
                     <th>{{ __('messages.ceintures_noires.origin') }}</th>
-                    <th style="width: 120px;" class="text-end">{{ __('messages.actions') }}</th>
+                    <th style="width: 170px;" class="text-end">{{ __('messages.actions') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -55,7 +62,24 @@
                                 <input type="checkbox" class="form-check-input js-licence-check" data-kind="{{ $checkKind }}" value="{{ $cn->id }}">
                             @endif
                         </td>
-                        <td class="fw-semibold">{{ $cn->full_name }}</td>
+                        <td>
+                            <span class="fw-semibold">{{ $cn->full_name }}</span>
+                            @if($cn->maitre_de)
+                                <span class="badge bg-success"><i class="fas fa-user-tie me-1"></i>{{ __('messages.ceintures_noires.maitre_de', ['salle' => $cn->maitre_de]) }}</span>
+                            @endif
+                            @if($cn->match)
+                                <div class="small text-danger mt-1">
+                                    <i class="fas fa-clone me-1"></i>{{ __('messages.ceintures_noires.already_disciple', ['name' => $cn->match['name'], 'salle' => $cn->match['salle'] ?? '-', 'grade' => $cn->match['grade'] ?? '-']) }}
+                                    @if($canUpdate)
+                                        <form method="POST" action="{{ route('admin.ceintures-noires.merge', $cn->id) }}" class="d-inline" onsubmit="return confirm(@js(__('messages.ceintures_noires.merge_confirm', ['name' => $cn->match['name']])))">
+                                            @csrf
+                                            <input type="hidden" name="disciple_id" value="{{ $cn->match['id'] }}">
+                                            <button class="btn btn-sm btn-danger py-0 ms-1"><i class="fas fa-code-merge me-1"></i>{{ __('messages.ceintures_noires.merge') }}</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            @endif
+                        </td>
                         <td>{{ $cn->sexe === 'F' ? __('messages.female') : ($cn->sexe === 'M' ? __('messages.male') : '-') }}</td>
                         <td><span class="badge bg-dark">{{ $cn->grade_nom ?? '-' }}</span></td>
                         <td>{{ $cn->salle_nom ?? '-' }}</td>
@@ -70,7 +94,11 @@
                             @endphp
                             <span class="badge bg-{{ $originBadge }}">{{ $originLabel }}</span>
                         </td>
-                        <td class="text-end">
+                        <td class="text-end text-nowrap">
+                            @if($cn->can_make_maitre && $canUpdate)
+                                <button type="button" class="btn btn-sm btn-outline-success btn-make-maitre" title="{{ __('messages.ceintures_noires.make_maitre') }}"
+                                        data-kind="{{ strtolower($cn->origine) }}" data-id="{{ $cn->id }}" data-name="{{ $cn->full_name }}" data-phone="{{ $cn->telephone }}"><i class="fas fa-user-tie"></i></button>
+                            @endif
                             @if($cn->editable)
                                 <div class="btn-group btn-group-sm" role="group">
                                     @if(Auth::user() && (Auth::user()->isSuperAdmin() || Auth::user()->hasPermission('CEINTURESNOIRES_UPDATE')))
@@ -96,6 +124,47 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+</div>
+
+{{-- Faire d'une ceinture noire le maître d'une salle (existante ou nouvelle) --}}
+<div class="modal fade" id="makeMaitreModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ route('admin.ceintures-noires.make-maitre') }}" class="modal-content">
+            @csrf
+            <input type="hidden" name="kind" id="mmKind">
+            <input type="hidden" name="id" id="mmId">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-user-tie me-2"></i>{{ __('messages.ceintures_noires.make_maitre') }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="fw-semibold mb-3" id="mmName"></p>
+                <label class="form-label">{{ __('messages.ceintures_noires.maitre_salle') }}</label>
+                <select name="salle_id" id="mmSalle" class="form-select mb-2">
+                    <option value="">{{ __('messages.ceintures_noires.maitre_new_salle') }}</option>
+                    @foreach($sallesMaitre as $s)
+                        <option value="{{ $s->id }}">{{ $s->nom }}{{ $s->maitreUser ? ' — ' . __('messages.ceintures_noires.maitre_current', ['name' => $s->maitreUser->name]) : '' }}</option>
+                    @endforeach
+                </select>
+                <input type="text" name="salle_nom" id="mmSalleNom" maxlength="140" class="form-control mb-3" placeholder="{{ __('messages.pratiquants.salle_name') }}">
+                <label class="form-label">{{ __('messages.ceintures_noires.maitre_mere') }} <span class="text-muted small">({{ __('messages.pratiquants.optional') }})</span></label>
+                <select name="salle_mere_id" id="mmMere" class="form-select mb-3">
+                    <option value="">{{ __('messages.ceintures_noires.maitre_no_mere') }}</option>
+                    @foreach($sallesMaitre->sortBy('nom') as $s)<option value="{{ $s->id }}">{{ $s->nom }}</option>@endforeach
+                </select>
+                <label class="form-label">{{ __('messages.ceintures_noires.maitre_phone') }}</label>
+                <input type="text" name="telephone" id="mmPhone" maxlength="20" class="form-control mb-2">
+                @if($canCreateAccount)
+                    <label class="form-check"><input type="checkbox" name="compte" value="1" class="form-check-input" checked> {{ __('messages.pratiquants.maitre_create_account') }}</label>
+                @endif
+                <p class="small text-muted mt-2 mb-0">{{ __('messages.ceintures_noires.make_maitre_help') }}</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ __('messages.cancel') }}</button>
+                <button class="btn btn-success">{{ __('messages.save') }}</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -134,6 +203,22 @@ document.addEventListener('DOMContentLoaded', function () {
         window.open(licencesUrl + '?' + params.join('&'), '_blank');
     });
     refresh();
+
+    // Faire maître de salle : salle existante, ou nom d'une nouvelle salle.
+    var modal = new bootstrap.Modal(document.getElementById('makeMaitreModal'));
+    var salle = document.getElementById('mmSalle'), salleNom = document.getElementById('mmSalleNom');
+    function toggleNew() { salleNom.classList.toggle('d-none', !!salle.value); salleNom.required = !salle.value; }
+    salle.addEventListener('change', toggleNew);
+    document.querySelectorAll('.btn-make-maitre').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.getElementById('mmKind').value = b.dataset.kind;
+            document.getElementById('mmId').value = b.dataset.id;
+            document.getElementById('mmName').textContent = b.dataset.name;
+            document.getElementById('mmPhone').value = b.dataset.phone || '';
+            salle.value = ''; salleNom.value = ''; document.getElementById('mmMere').value = ''; toggleNew();
+            modal.show();
+        });
+    });
 });
 </script>
 @endsection

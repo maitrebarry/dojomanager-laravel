@@ -39,6 +39,7 @@ class DiscipleMerge
                 self::moveCotisations($other, $keep);
                 self::moveGrades($other, $keep);
                 LicencePaiement::where('disciple_id', $other->id)->update(['disciple_id' => $keep->id]);
+                DB::table('users')->where('disciple_id', $other->id)->update(['disciple_id' => $keep->id]);
                 CompetitionAthlete::where('disciple_id', $other->id)->update(['disciple_id' => $keep->id]);
                 foreach (['combattant1_id', 'combattant2_id', 'vainqueur_id'] as $column) {
                     Combat::where($column, $other->id)->update([$column => $keep->id]);

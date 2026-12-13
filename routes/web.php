@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () {
         Route::get('pratiquants/doublons', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'index'])->name('pratiquants.doublons');
         Route::post('pratiquants/doublons/fusion', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'merge'])->name('pratiquants.doublons.merge');
         Route::get('pratiquants/photos', [\App\Http\Controllers\Admin\PratiquantController::class, 'photos'])->name('pratiquants.photos');
+        Route::post('pratiquants/responsables/{user}/photo', [\App\Http\Controllers\Admin\PratiquantController::class, 'storeResponsablePhoto'])->name('pratiquants.responsable.photo');
         Route::post('pratiquants/{disciple}/photo', [\App\Http\Controllers\Admin\PratiquantController::class, 'storePhoto'])->name('pratiquants.photo');
         Route::patch('disciples/{disciple}/archive', [DiscipleController::class, 'archive'])->name('disciples.archive');
         Route::patch('disciples/{disciple}/restore', [DiscipleController::class, 'restore'])->name('disciples.restore');
@@ -157,6 +158,8 @@ Route::middleware('auth')->group(function () {
         // Finances — Ceintures noires & cotisations annuelles
         Route::get('ceintures-noires/maitres/{maitre}/edit', [CeintureNoireController::class, 'editMaitre'])->name('ceintures-noires.maitres.edit');
         Route::put('ceintures-noires/maitres/{maitre}', [CeintureNoireController::class, 'updateMaitre'])->name('ceintures-noires.maitres.update');
+        Route::post('ceintures-noires/faire-maitre', [CeintureNoireController::class, 'makeMaitre'])->name('ceintures-noires.make-maitre');
+        Route::post('ceintures-noires/{ceintures_noire}/fusion', [CeintureNoireController::class, 'merge'])->name('ceintures-noires.merge');
         Route::resource('ceintures-noires', CeintureNoireController::class)->except(['show']);
         Route::post('cotisations-annuelles/{cotisations_annuelle}/actualiser', [CotisationAnnuelleController::class, 'refresh'])->name('cotisations-annuelles.refresh');
         Route::post('cotisations-annuelles/membres/{membre}/payer', [CotisationAnnuelleController::class, 'pay'])->name('cotisations-annuelles.pay');
