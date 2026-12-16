@@ -646,16 +646,23 @@ class GradePassageSessionController extends Controller
      */
     private function byGrade($candidates, bool $bySalle = false)
     {
-        $levels = Grade::whereIn('id', $candidates->pluck('proposed_grade_id')->merge($candidates->pluck('current_grade_id'))->filter()->unique())
-            ->pluck('niveau', 'id');
+        $level = $this->levelOf($candidates);
 
         return $candidates->sortBy(fn ($c) => [
-            // Grade visé ; à défaut, celui qui suit le grade actuel ; sans grade : en tête (vers le 9e Keup).
-            $levels[$c->proposed_grade_id] ?? (isset($levels[$c->current_grade_id]) ? $levels[$c->current_grade_id] + 1 : 0),
+            $level($c),
             $bySalle ? mb_strtolower((string) $c->salle_nom) : '',
             mb_strtolower((string) $c->prenom),
             mb_strtolower((string) $c->nom),
         ])->values();
+    }
+
+    /** Niveau du grade visé ; à défaut, celui qui suit le grade actuel ; sans grade : 0 (vers le 9e Keup). */
+    private function levelOf($candidates): \Closure
+    {
+        $levels = Grade::whereIn('id', $candidates->pluck('proposed_grade_id')->merge($candidates->pluck('current_grade_id'))->filter()->unique())
+            ->pluck('niveau', 'id');
+
+        return fn ($c) => $levels[$c->proposed_grade_id] ?? (isset($levels[$c->current_grade_id]) ? $levels[$c->current_grade_id] + 1 : 0);
     }
 
     /** Choix de l'écran Examen : ?salle= (id, 0 = sans salle), ?ordre=grade|salle|mix, ?par= (taille des groupes). */
@@ -678,11 +685,14 @@ class GradePassageSessionController extends Controller
     }
 
     /**
-     * Filtre par salle et ordre de passage :
-     *   grade : du 9e au 1er Keup, puis par salle (ordre par défaut) ;
-     *   salle : salle par salle, chaque salle du 9e au 1er Keup ;
+     * Filtre par salle et ordre de passage. Le grade passe toujours en premier : tous les
+     * candidats au 9e Keup, puis au 8e… ; à l'intérieur de chaque grade :
+     *   grade : par salle puis par nom (ordre par défaut) ;
+     *   salle : salle par salle ;
      *   mix   : les salles alternent par groupes de « par » candidats (3 de la salle A,
-     *           3 de la salle B…, puis les 3 suivants de A…) ; chaque groupe est numéroté.
+     *           3 de la salle B…, puis les 3 suivants de A…) ; les groupes sont numérotés.
+     * Chaque candidat reçoit passage_label (titre de sa section à l'écran) et, en mode mixé,
+     * passage_group (numéro du groupe, aussi sur la fiche imprimée).
      */
     private function arrange($candidates, Request $request): array
     {
@@ -690,26 +700,45 @@ class GradePassageSessionController extends Controller
         if ($opts['salle'] !== '') {
             $candidates = $candidates->filter(fn ($c) => (string) (int) $c->salle_id === $opts['salle']);
         }
-        if ($opts['ordre'] === 'grade') {
-            return [$this->byGrade($candidates, true), $opts];
-        }
+        $level = $this->levelOf($candidates);
+        $noSalle = __('messages.grade_passages.order_no_salle');
+        $gradeName = fn ($c) => $c->proposed_grade_nom ?: '—';
 
-        $bySalle = $this->byGrade($candidates)->groupBy(fn ($c) => mb_strtolower((string) $c->salle_nom))->sortKeys();
-        if ($opts['ordre'] === 'salle') {
-            return [$bySalle->flatten(1)->values(), $opts];
-        }
-
-        $chunks = $bySalle->map(fn ($list) => $list->chunk($opts['par'])->values())->values();
         $ordered = collect();
         $group = 0;
-        for ($round = 0; $round < $chunks->max(fn ($c) => $c->count()); $round++) {
-            foreach ($chunks as $salleChunks) {
-                if ($chunk = $salleChunks->get($round)) {
-                    $group++;
-                    $chunk->each(function ($c) use ($group, $ordered) {
-                        $c->passage_group = $group;
-                        $ordered->push($c);
-                    });
+        // groupBy garde l'ordre d'apparition : les blocs de grade restent du 9e au 1er Keup.
+        foreach ($this->byGrade($candidates, true)->groupBy($level) as $block) {
+            if ($opts['ordre'] === 'grade') {
+                $block->each(function ($c) use ($gradeName, $ordered) {
+                    $c->passage_label = $gradeName($c);
+                    $ordered->push($c);
+                });
+                continue;
+            }
+
+            $bySalle = $block->groupBy(fn ($c) => mb_strtolower((string) $c->salle_nom))->sortKeys()->values();
+            if ($opts['ordre'] === 'salle') {
+                $bySalle->flatten(1)->each(function ($c) use ($gradeName, $noSalle, $ordered) {
+                    $c->passage_label = $gradeName($c) . ' — ' . ($c->salle_nom ?: $noSalle);
+                    $ordered->push($c);
+                });
+                continue;
+            }
+
+            $chunks = $bySalle->map(fn ($list) => $list->chunk($opts['par'])->values());
+            $rounds = $chunks->max(fn ($c) => $c->count()) ?? 0;
+            for ($round = 0; $round < $rounds; $round++) {
+                foreach ($chunks as $salleChunks) {
+                    if ($chunk = $salleChunks->get($round)) {
+                        $group++;
+                        $chunk->each(function ($c) use ($group, $gradeName, $noSalle, $ordered) {
+                            $c->passage_group = $group;
+                            $c->passage_label = __('messages.grade_passages.order_group', [
+                                'n' => $group, 'grade' => $gradeName($c), 'salle' => $c->salle_nom ?: $noSalle,
+                            ]);
+                            $ordered->push($c);
+                        });
+                    }
                 }
             }
         }

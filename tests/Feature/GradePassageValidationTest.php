@@ -175,16 +175,19 @@ class GradePassageValidationTest extends TestCase
         $this->assertSame(1, $this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)->count());
     }
 
-    public function test_exam_can_be_filtered_by_salle_and_mixed_by_groups(): void
+    public function test_exam_can_be_filtered_by_salle_and_mixed_by_groups_grade_by_grade(): void
     {
         $session = $this->newSession(0);
         $salleA = $this->disciple->salle;
         $salleB = Salle::create(['nom' => 'Dojo B', 'ligue_id' => $this->ligue->id, 'active' => true]);
-        foreach ([[$salleA, ['A1', 'A2', 'A3', 'A4']], [$salleB, ['B1', 'B2']]] as [$salle, $names]) {
+        $neuvieme = Grade::create(['nom_grade' => '9e Keup', 'ceinture' => 'Blanche', 'type_grade' => 'KEUP', 'niveau' => 1, 'federation_id' => $this->federation->id]);
+        // 8e Keup ($this->grade) ajoutés en premier, pour vérifier que le 9e passe quand même avant.
+        foreach ([[$this->grade, $salleA, ['H1', 'H2']], [$this->grade, $salleB, ['K1']],
+            [$neuvieme, $salleA, ['A1', 'A2', 'A3', 'A4']], [$neuvieme, $salleB, ['B1', 'B2']]] as [$grade, $salle, $names]) {
             foreach ($names as $prenom) {
                 $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $this->disciple->id, 'nom' => 'TEST', 'prenom' => $prenom,
-                    'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $this->grade->id,
-                    'proposed_grade_nom' => $this->grade->nom_grade, 'statut' => 'VALIDE', 'statut_paiement' => 'PAYE']);
+                    'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $grade->id,
+                    'proposed_grade_nom' => $grade->nom_grade, 'statut' => 'VALIDE', 'statut_paiement' => 'PAYE']);
             }
         }
         $url = fn (array $q) => route('admin.grade-passages.examen', ['session' => $session->id] + $q);
@@ -193,9 +196,14 @@ class GradePassageValidationTest extends TestCase
         $this->actingAs($this->ligueUser)->get($url(['salle' => $salleB->id]))->assertOk()
             ->assertSee('B1 TEST')->assertDontSee('A1 TEST');
 
-        // Mixé par 3 : A1 A2 A3 | B1 B2 | A4.
+        // Mixé par 3, grade par grade : tout le 9e Keup (A1 A2 A3 | B1 B2 | A4), puis le 8e (H1 H2 | K1).
         $this->actingAs($this->ligueUser)->get($url(['ordre' => 'mix', 'par' => 3]))->assertOk()
-            ->assertSeeInOrder(['Groupe 1 — Dojo A', 'A1 TEST', 'A3 TEST', 'Groupe 2 — Dojo B', 'B1 TEST', 'B2 TEST', 'Groupe 3 — Dojo A', 'A4 TEST']);
+            ->assertSeeInOrder(['Groupe 1 — 9e Keup — Dojo A', 'A1 TEST', 'A3 TEST', 'Groupe 2 — 9e Keup — Dojo B', 'B1 TEST', 'B2 TEST',
+                'Groupe 3 — 9e Keup — Dojo A', 'A4 TEST', 'Groupe 4 — 8e Keup — Dojo A', 'H1 TEST', 'H2 TEST', 'Groupe 5 — 8e Keup — Dojo B', 'K1 TEST']);
+
+        // Salle par salle, grade par grade.
+        $this->actingAs($this->ligueUser)->get($url(['ordre' => 'salle']))->assertOk()
+            ->assertSeeInOrder(['9e Keup — Dojo A', 'A4 TEST', '9e Keup — Dojo B', 'B2 TEST', '8e Keup — Dojo A', 'H2 TEST', '8e Keup — Dojo B', 'K1 TEST']);
 
         // Fiche imprimée : même filtre et même ordre.
         $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.fiche-notation', ['session' => $session->id, 'ordre' => 'mix', 'par' => 5]))

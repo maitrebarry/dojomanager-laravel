@@ -147,10 +147,15 @@ la **rouvrir** (bouton « Rouvrir la session » de l'onglet Examen), par exemple
 a été finalisée avant de faire passer les candidats : on complète les résultats, puis
 on finalise de nouveau, ce qui applique les grades.
 
-**Ordre de passage et examen manuel** : l'onglet Examen se filtre par salle et
-range les candidats par grade (9e → 1er Keup), salle par salle, ou **mixé** : les
-salles alternent par groupes de 3, de 5 ou d'un autre nombre de candidats choisi,
-et chaque groupe est numéroté. Le bouton « Imprimer (examen manuel) » donne la fiche
+**Ordre de passage et examen manuel** : l'onglet Examen se filtre par salle. Le
+grade passe toujours en premier : tous les candidats au 9e Keup, puis au 8e, et ainsi
+de suite jusqu'au 1er Keup. À l'intérieur de chaque grade, on choisit l'un des trois
+ordres suivants :
+
+- par salle puis par nom (ordre par défaut) ;
+- salle par salle ;
+- **mixé** : les salles alternent par groupes de 3, de 5 ou d'un autre nombre de
+  candidats choisi, et les groupes sont numérotés. Le bouton « Imprimer (examen manuel) » donne la fiche
 de notation PDF avec le même filtre et le même ordre, plus la colonne du groupe en
 mode mixé.
 

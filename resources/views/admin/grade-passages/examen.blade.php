@@ -141,15 +141,10 @@
                 @php $lastGroup = null; @endphp
                 @forelse($candidates as $c)
                     @php $disabled = $session->finalisee || !$canManage; @endphp
-                    @if($arrangement['ordre'] === 'mix' && $c->passage_group !== $lastGroup)
-                        @php $lastGroup = $c->passage_group; @endphp
+                    @if($c->passage_label !== $lastGroup)
+                        @php $lastGroup = $c->passage_label; @endphp
                         <tr class="table-secondary"><td colspan="{{ $canDecide ? 10 : 9 }}" class="small fw-semibold py-1">
-                            <i class="fas fa-users me-1"></i> {{ __('messages.grade_passages.order_group', ['n' => $lastGroup, 'salle' => $c->salle_nom ?: __('messages.grade_passages.order_no_salle')]) }}
-                        </td></tr>
-                    @elseif($arrangement['ordre'] === 'salle' && $c->salle_nom !== $lastGroup)
-                        @php $lastGroup = $c->salle_nom; @endphp
-                        <tr class="table-secondary"><td colspan="{{ $canDecide ? 10 : 9 }}" class="small fw-semibold py-1">
-                            <i class="fas fa-house me-1"></i> {{ $c->salle_nom ?: __('messages.grade_passages.order_no_salle') }}
+                            <i class="fas {{ $arrangement['ordre'] === 'mix' ? 'fa-users' : 'fa-award' }} me-1"></i> {{ $lastGroup }}
                         </td></tr>
                     @endif
                     <tr class="js-note-row" data-url="{{ route('admin.grade-passages.candidats.notes', [$session, $c]) }}">
