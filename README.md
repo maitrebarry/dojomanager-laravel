@@ -147,6 +147,13 @@ la **rouvrir** (bouton « Rouvrir la session » de l'onglet Examen), par exemple
 a été finalisée avant de faire passer les candidats : on complète les résultats, puis
 on finalise de nouveau, ce qui applique les grades.
 
+**Ordre de passage et examen manuel** : l'onglet Examen se filtre par salle et
+range les candidats par grade (9e → 1er Keup), salle par salle, ou **mixé** : les
+salles alternent par groupes de 3, de 5 ou d'un autre nombre de candidats choisi,
+et chaque groupe est numéroté. Le bouton « Imprimer (examen manuel) » donne la fiche
+de notation PDF avec le même filtre et le même ordre, plus la colonne du groupe en
+mode mixé.
+
 Voir aussi § 5.1 et 5.2 pour la voie alternative de mise à jour des grades, ajoutée
 dans cette version Laravel.
 

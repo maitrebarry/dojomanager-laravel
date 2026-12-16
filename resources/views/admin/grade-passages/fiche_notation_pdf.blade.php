@@ -63,7 +63,8 @@
             <thead>
                 <tr>
                     <th style="width: 3%;">N°</th>
-                    <th style="width: 18%;">Prénom NOM</th>
+                    @if($grouped ?? false)<th style="width: 3.5%;">Gr.</th>@endif
+                    <th style="width: {{ ($grouped ?? false) ? 14.5 : 18 }}%;">Prénom NOM</th>
                     <th style="width: 11%;">Salle</th>
                     <th style="width: 7.5%;">Grade<br>actuel</th>
                     <th style="width: 7.5%;">Grade<br>visé</th>
@@ -79,6 +80,7 @@
                     @php $i = ($page - 1) * $perPage + $n; $c = $candidates[$i - 1] ?? null; @endphp
                     <tr>
                         <td class="n">{{ $i }}</td>
+                        @if($grouped ?? false)<td class="n"><strong>{{ $c?->passage_group }}</strong></td>@endif
                         <td>@if($c)<strong>{{ $c->prenom }} {{ mb_strtoupper($c->nom) }}</strong>@endif</td>
                         <td class="small">{{ $c?->salle_nom }}</td>
                         <td class="small">{{ $c?->current_grade_nom }}</td>

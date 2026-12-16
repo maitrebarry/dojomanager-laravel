@@ -193,7 +193,9 @@ class GradePassageSessionController extends Controller
             // On note les candidats dont le paiement est complet (fidèle au flux React).
             // Seules les candidatures validées (frais soldés) passent l'examen.
             $pending = $session->candidats->where('statut', '!=', 'VALIDE')->count();
-            $candidates = $this->byGrade($session->candidats->where('statut', 'VALIDE'), true);
+            $valides = $session->candidats->where('statut', 'VALIDE');
+            $salles = $this->sallesOf($valides);
+            [$candidates, $arrangement] = $this->arrange($valides, $request);
 
             $total = $candidates->count();
             // Évalué : noté, ou admis / ajourné directement (sans notes).
@@ -211,6 +213,8 @@ class GradePassageSessionController extends Controller
             'candidates' => $candidates,
             'completion' => $completion,
             'pending' => $pending ?? 0,
+            'salles' => $salles ?? collect(),
+            'arrangement' => $arrangement ?? $this->arrangement($request),
             'page_title' => __('messages.grade_passages.tab_exam'),
         ]);
     }
@@ -556,14 +560,17 @@ class GradePassageSessionController extends Controller
         $session = $request->integer('session')
             ? GradePassageSession::visibleTo($user)->with('candidats')->findOrFail($request->integer('session'))
             : null;
-        $candidates = $session
-            ? $this->byGrade($session->candidats, true)
-            : collect();
+        $candidates = $session ? $session->candidats : collect();
         $salle = $this->isMaitre($user) ? $user->salle : null;
         if ($this->isMaitre($user)) {
             $candidates = $candidates->filter(fn ($c) => $salle && (int) $c->salle_id === $salle->id)->values();
         } else {
             $candidates = $candidates->where('statut', 'VALIDE')->values();
+        }
+        // Même filtre par salle et même ordre de passage que l'écran Examen.
+        [$candidates, $arrangement] = $this->arrange($candidates, $request);
+        if (!$salle && $arrangement['salle'] !== '') {
+            $salle = (object) ['nom' => $candidates->first()?->salle_nom ?: __('messages.grade_passages.order_no_salle')];
         }
         if ($request->has('disciples')) {
             $ids = array_map('intval', (array) $request->query('disciples'));
@@ -583,6 +590,7 @@ class GradePassageSessionController extends Controller
             'bareme' => (int) ($session?->bareme ?: 20),
             'ligue' => $ligue,
             'federation' => $federation,
+            'grouped' => $arrangement['ordre'] === 'mix',
         ])->setPaper('a4', 'landscape');
 
         return $pdf->stream($session ? 'fiche-notation-' . $session->date_session?->format('Y-m-d') . '.pdf' : 'fiche-notation-vierge.pdf');
@@ -648,6 +656,65 @@ class GradePassageSessionController extends Controller
             mb_strtolower((string) $c->prenom),
             mb_strtolower((string) $c->nom),
         ])->values();
+    }
+
+    /** Choix de l'écran Examen : ?salle= (id, 0 = sans salle), ?ordre=grade|salle|mix, ?par= (taille des groupes). */
+    private function arrangement(Request $request): array
+    {
+        $ordre = in_array($request->query('ordre'), ['grade', 'salle', 'mix'], true) ? $request->query('ordre') : 'grade';
+
+        return [
+            'salle' => (string) $request->query('salle', ''),
+            'ordre' => $ordre,
+            'par' => max(1, min(50, $request->integer('par') ?: 3)),
+        ];
+    }
+
+    /** Salles présentes parmi les candidats : [id (0 = sans salle) => nom]. */
+    private function sallesOf($candidates)
+    {
+        return $candidates->mapWithKeys(fn ($c) => [(int) $c->salle_id => $c->salle_nom ?: __('messages.grade_passages.order_no_salle')])
+            ->sort();
+    }
+
+    /**
+     * Filtre par salle et ordre de passage :
+     *   grade : du 9e au 1er Keup, puis par salle (ordre par défaut) ;
+     *   salle : salle par salle, chaque salle du 9e au 1er Keup ;
+     *   mix   : les salles alternent par groupes de « par » candidats (3 de la salle A,
+     *           3 de la salle B…, puis les 3 suivants de A…) ; chaque groupe est numéroté.
+     */
+    private function arrange($candidates, Request $request): array
+    {
+        $opts = $this->arrangement($request);
+        if ($opts['salle'] !== '') {
+            $candidates = $candidates->filter(fn ($c) => (string) (int) $c->salle_id === $opts['salle']);
+        }
+        if ($opts['ordre'] === 'grade') {
+            return [$this->byGrade($candidates, true), $opts];
+        }
+
+        $bySalle = $this->byGrade($candidates)->groupBy(fn ($c) => mb_strtolower((string) $c->salle_nom))->sortKeys();
+        if ($opts['ordre'] === 'salle') {
+            return [$bySalle->flatten(1)->values(), $opts];
+        }
+
+        $chunks = $bySalle->map(fn ($list) => $list->chunk($opts['par'])->values())->values();
+        $ordered = collect();
+        $group = 0;
+        for ($round = 0; $round < $chunks->max(fn ($c) => $c->count()); $round++) {
+            foreach ($chunks as $salleChunks) {
+                if ($chunk = $salleChunks->get($round)) {
+                    $group++;
+                    $chunk->each(function ($c) use ($group, $ordered) {
+                        $c->passage_group = $group;
+                        $ordered->push($c);
+                    });
+                }
+            }
+        }
+
+        return [$ordered, $opts];
     }
 
     private function isMaitre($user): bool

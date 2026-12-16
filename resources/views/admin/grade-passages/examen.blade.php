@@ -28,7 +28,7 @@
         <form method="GET" action="{{ route('admin.grade-passages.examen') }}" class="row g-3 align-items-end">
             <div class="col-12 col-lg-8">
                 <label class="form-label">{{ __('messages.grade_passages.select_session') }}</label>
-                <select name="session" class="form-select" onchange="this.form.submit()" {{ $sessions->isEmpty() ? 'disabled' : '' }}>
+                <select name="session" class="form-select" onchange="if (this.form.salle) this.form.salle.value = ''; this.form.submit()" {{ $sessions->isEmpty() ? 'disabled' : '' }}>
                     @forelse($sessions as $s)
                         <option value="{{ $s->id }}" {{ $session && $session->id === $s->id ? 'selected' : '' }}>
                             {{ \App\Support\Discipline::gradeType($s->type_grade, $s->federation_id) }} • {{ $s->date_session?->format('d/m/Y') }} • {{ $s->lieu }} • {{ $scopeLabel($s) }} • {{ $s->finalisee ? __('messages.grade_passages.finalized_badge') : __('messages.grade_passages.open') }}
@@ -38,13 +38,44 @@
                     @endforelse
                 </select>
             </div>
-            {{-- Fiche papier pour noter au stylo : vierge, ou avec les candidats de la session. --}}
+            {{-- Fiche papier pour noter au stylo : vierge, ou avec les candidats affichés (même filtre, même ordre). --}}
             <div class="col-12 col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
                 <a href="{{ route('admin.grade-passages.fiche-notation') }}" target="_blank" class="btn btn-outline-dark"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.grade_passages.fiche_blank') }}</a>
                 @if($session)
-                    <a href="{{ route('admin.grade-passages.fiche-notation', ['session' => $session->id]) }}" target="_blank" class="btn btn-outline-primary"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.grade_passages.fiche_session') }}</a>
+                    <a href="{{ route('admin.grade-passages.fiche-notation', ['session' => $session->id] + array_filter($arrangement, fn ($v) => $v !== '')) }}" target="_blank" class="btn btn-outline-primary"><i class="fas fa-print me-1"></i> {{ __('messages.grade_passages.fiche_manual') }}</a>
                 @endif
             </div>
+            @if($session)
+                {{-- Filtre par salle et ordre de passage --}}
+                <div class="col-12 col-md-4">
+                    <label class="form-label">{{ __('messages.grade_passages.filter_salle') }}</label>
+                    <select name="salle" class="form-select" onchange="this.form.submit()">
+                        <option value="">{{ __('messages.grade_passages.order_all_salles') }} ({{ $salles->count() }})</option>
+                        @foreach($salles as $id => $nom)<option value="{{ $id }}" @selected($arrangement['salle'] === (string) $id)>{{ $nom }}</option>@endforeach
+                    </select>
+                </div>
+                <div class="col-12 col-md-5">
+                    <label class="form-label">{{ __('messages.grade_passages.order_label') }}</label>
+                    <select name="ordre" class="form-select" onchange="this.form.submit()">
+                        @foreach(['grade', 'salle', 'mix'] as $o)<option value="{{ $o }}" @selected($arrangement['ordre'] === $o)>{{ __('messages.grade_passages.order_' . $o) }}</option>@endforeach
+                    </select>
+                </div>
+                @if($arrangement['ordre'] === 'mix')
+                    <div class="col-12 col-md-3">
+                        <label class="form-label">{{ __('messages.grade_passages.order_par') }}</label>
+                        <div class="input-group">
+                            <input type="number" name="par" min="1" max="50" value="{{ $arrangement['par'] }}" class="form-control" list="par-presets" onchange="this.form.submit()">
+                            <span class="input-group-text">{{ __('messages.grade_passages.order_par_unit') }}</span>
+                        </div>
+                        <datalist id="par-presets"><option value="3"><option value="5"></datalist>
+                        <div class="btn-group btn-group-sm mt-1">
+                            @foreach([3, 5] as $n)
+                                <button type="submit" name="par" value="{{ $n }}" class="btn btn-outline-secondary {{ $arrangement['par'] === $n ? 'active' : '' }}">{{ $n }}</button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            @endif
         </form>
     </div>
 </div>
@@ -107,8 +138,20 @@
                 </tr>
             </thead>
             <tbody>
+                @php $lastGroup = null; @endphp
                 @forelse($candidates as $c)
                     @php $disabled = $session->finalisee || !$canManage; @endphp
+                    @if($arrangement['ordre'] === 'mix' && $c->passage_group !== $lastGroup)
+                        @php $lastGroup = $c->passage_group; @endphp
+                        <tr class="table-secondary"><td colspan="{{ $canDecide ? 10 : 9 }}" class="small fw-semibold py-1">
+                            <i class="fas fa-users me-1"></i> {{ __('messages.grade_passages.order_group', ['n' => $lastGroup, 'salle' => $c->salle_nom ?: __('messages.grade_passages.order_no_salle')]) }}
+                        </td></tr>
+                    @elseif($arrangement['ordre'] === 'salle' && $c->salle_nom !== $lastGroup)
+                        @php $lastGroup = $c->salle_nom; @endphp
+                        <tr class="table-secondary"><td colspan="{{ $canDecide ? 10 : 9 }}" class="small fw-semibold py-1">
+                            <i class="fas fa-house me-1"></i> {{ $c->salle_nom ?: __('messages.grade_passages.order_no_salle') }}
+                        </td></tr>
+                    @endif
                     <tr class="js-note-row" data-url="{{ route('admin.grade-passages.candidats.notes', [$session, $c]) }}">
                         @if($canDecide)<td class="text-center"><input type="checkbox" name="candidate_ids[]" value="{{ $c->id }}" form="batch-decision" class="form-check-input js-batch-item"></td>@endif
                         <td>
@@ -133,7 +176,7 @@
                         <td class="text-center"><span class="js-note-status small text-muted">—</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="text-center text-muted py-4">{{ __('messages.grade_passages.no_exam_candidate') }}</td></tr>
+                    <tr><td colspan="{{ $canDecide ? 10 : 9 }}" class="text-center text-muted py-4">{{ __('messages.grade_passages.no_exam_candidate') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

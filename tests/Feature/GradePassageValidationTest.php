@@ -174,4 +174,33 @@ class GradePassageValidationTest extends TestCase
         $this->assertSame($this->grade->id, $this->disciple->fresh()->grade_id);   // déjà promu : inchangé
         $this->assertSame(1, $this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)->count());
     }
+
+    public function test_exam_can_be_filtered_by_salle_and_mixed_by_groups(): void
+    {
+        $session = $this->newSession(0);
+        $salleA = $this->disciple->salle;
+        $salleB = Salle::create(['nom' => 'Dojo B', 'ligue_id' => $this->ligue->id, 'active' => true]);
+        foreach ([[$salleA, ['A1', 'A2', 'A3', 'A4']], [$salleB, ['B1', 'B2']]] as [$salle, $names]) {
+            foreach ($names as $prenom) {
+                $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $this->disciple->id, 'nom' => 'TEST', 'prenom' => $prenom,
+                    'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $this->grade->id,
+                    'proposed_grade_nom' => $this->grade->nom_grade, 'statut' => 'VALIDE', 'statut_paiement' => 'PAYE']);
+            }
+        }
+        $url = fn (array $q) => route('admin.grade-passages.examen', ['session' => $session->id] + $q);
+
+        // Filtre par salle.
+        $this->actingAs($this->ligueUser)->get($url(['salle' => $salleB->id]))->assertOk()
+            ->assertSee('B1 TEST')->assertDontSee('A1 TEST');
+
+        // Mixé par 3 : A1 A2 A3 | B1 B2 | A4.
+        $this->actingAs($this->ligueUser)->get($url(['ordre' => 'mix', 'par' => 3]))->assertOk()
+            ->assertSeeInOrder(['Groupe 1 — Dojo A', 'A1 TEST', 'A3 TEST', 'Groupe 2 — Dojo B', 'B1 TEST', 'B2 TEST', 'Groupe 3 — Dojo A', 'A4 TEST']);
+
+        // Fiche imprimée : même filtre et même ordre.
+        $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.fiche-notation', ['session' => $session->id, 'ordre' => 'mix', 'par' => 5]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.fiche-notation', ['session' => $session->id, 'salle' => $salleA->id]))
+            ->assertOk();
+    }
 }
