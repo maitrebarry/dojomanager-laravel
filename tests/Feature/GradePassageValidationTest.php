@@ -175,7 +175,7 @@ class GradePassageValidationTest extends TestCase
         \App\Models\Signature::create(['user_id' => $maitre->id, 'role' => 'maitre', 'salle_id' => $salle->id, 'ligue_id' => $this->ligue->id,
             'master_name' => 'Maître Test', 'signature_data' => 'data:image/png;base64,iVBORw0KGgo=']);
         $planche = $this->actingAs($maitre)->get(route('admin.licences.disciples', ['ids' => $this->disciple->id]))->assertOk();
-        $planche->assertSee('<div><strong>Grade</strong><span>8e Keup</span></div>', false)
+        $planche->assertSee('<div class="grade-pill ellipsis">8e Keup</div>', false)
             ->assertSeeInOrder(['<td>8e Keup</td>', '<td>' . $session->date_session->format('d/m/Y') . '</td>', 'Maître Test'], false);
 
         // Session close : plus de décision ni de seconde clôture.

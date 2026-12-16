@@ -42,6 +42,7 @@ class Salle extends Model
         'maitre_id',
         'salle_mere_id',
         'est_mere',
+        'licence_modele',
     ];
 
     protected $casts = [

@@ -35,6 +35,12 @@ class LicenceController extends Controller
         'motto' => 'Courtoisie - Loyauté - Persévérance - Maîtrise de soi - Combativité - Discipline',
     ];
 
+    /**
+     * Modèles de la planche de licences de la salle (choisis par le maître, mémorisés pour la
+     * salle) : une carte de club, volontairement différente de la licence régionale de la ligue.
+     */
+    public const PLANCHE_MODELES = ['elegant', 'vagues', 'prestige', 'moderne'];
+
     public function __construct()
     {
         $this->middleware('auth');
@@ -110,8 +116,24 @@ class LicenceController extends Controller
 
         // Maître → planche de cartes ; ligue / fédération / superadmin → maquette Kieup.
         return $role === 'maitre'
-            ? view('admin.licences.planche', $payload)
+            ? view('admin.licences.planche', $payload + ['modele' => $this->plancheModele($request), 'modeles' => self::PLANCHE_MODELES])
             : view('admin.licences.kieup', $payload);
+    }
+
+    /** Modèle de la planche : celui choisi (?modele=, alors mémorisé pour la salle), sinon celui de la salle. */
+    private function plancheModele(Request $request): string
+    {
+        $salle = $request->user()->salle;
+        $choisi = (string) $request->query('modele', '');
+        if (in_array($choisi, self::PLANCHE_MODELES, true)) {
+            if ($salle && !$request->user()->isReadOnly() && $salle->licence_modele !== $choisi) {
+                $salle->update(['licence_modele' => $choisi]);
+            }
+
+            return $choisi;
+        }
+
+        return in_array($salle?->licence_modele, self::PLANCHE_MODELES, true) ? $salle->licence_modele : self::PLANCHE_MODELES[0];
     }
 
     /** Signature « courante » de l'émetteur (GET /admin/licences/signature). */

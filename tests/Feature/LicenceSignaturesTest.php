@@ -114,4 +114,30 @@ class LicenceSignaturesTest extends TestCase
         $this->actingAs($this->ligueUser)->get(route('admin.licences.disciples', ['ids' => $disciple->id]))->assertOk()
             ->assertSee('<td>12/06/2023</td>', false);
     }
+
+    public function test_salle_licence_offers_its_own_models_remembered_for_the_salle(): void
+    {
+        $maitre = User::factory()->create(['role' => 'maitre', 'salle_id' => $this->salle->id, 'ligue_id' => $this->ligue->id,
+            'federation_id' => $this->federation->id, 'status' => 'active', 'is_active' => true]);
+        $maitre->grantPermissions(['DISCIPLE_READ']);
+        $d = Disciple::create(['prenom' => 'Awa', 'nom' => 'BALLO', 'date_inscription' => now()->toDateString(), 'salle_id' => $this->salle->id]);
+        $url = route('admin.licences.disciples', ['ids' => $d->id]);
+
+        // Par défaut « Élégant » : une carte de salle, sans l'en-tête officiel de la licence régionale.
+        $this->actingAs($maitre)->get($url)->assertOk()->assertSee('m-elegant', false)
+            ->assertSee('Licence de salle')->assertDontSee('RÉPUBLIQUE DU MALI');
+
+        // Le maître choisit « Moderne » : retenu pour la salle.
+        $this->actingAs($maitre)->get($url . '&modele=moderne')->assertOk()->assertSee('m-moderne', false);
+        $this->assertSame('moderne', $this->salle->fresh()->licence_modele);
+        $this->actingAs($maitre)->get($url)->assertSee('m-moderne', false);
+
+        // Les quatre modèles s'affichent.
+        foreach (\App\Http\Controllers\Admin\LicenceController::PLANCHE_MODELES as $m) {
+            $this->actingAs($maitre)->get($url . '&modele=' . $m)->assertOk()->assertSee('m-' . $m, false)->assertSee('BALLO');
+        }
+
+        // Modèle inconnu : ignoré.
+        $this->actingAs($maitre)->get($url . '&modele=xyz')->assertSee('m-moderne', false);
+    }
 }

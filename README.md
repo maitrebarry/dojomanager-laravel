@@ -453,6 +453,30 @@ php artisan grades:dates-sessions --dry-run   # liste
 php artisan grades:dates-sessions             # corrige
 ```
 
+### 5.17. Modèles de la licence de la salle
+
+La planche de cartes que le maître imprime (86 × 54 mm, recto et verso) est une
+carte de **club**. Elle met en avant le nom de la salle et son maître ; la ligue
+n'apparaît qu'en petit. Elle est volontairement différente de la licence régionale,
+qui porte l'en-tête officiel (ministère, République, drapeau).
+
+Quatre modèles se choisissent dans la liste « Modèle de carte » en haut de la
+planche. Le choix est retenu pour la salle :
+
+- **Élégant** (par défaut) : vert nuit et or, corps blanc fermé par une vague ;
+- **Vagues** : fond blanc, vagues vertes et filet or ;
+- **Prestige** : noir et or, double cadre ;
+- **Moderne** : fond blanc, colonne verte, photo à droite.
+
+Les fonds sont dessinés en SVG (`App\Support\DecorLicence`), donc identiques à
+l'écran, à l'impression et dans le PDF. Le verso (tableau des grades signé par le
+maître) n'a ni fond ni cadre, pour que le décalage recto/verso de l'imprimante
+reste invisible.
+
+Chaque dos porte le nom et le n° du disciple. Avec un retournement sur le **bord
+long**, chaque verso tombe exactement au dos de son recto : sur la page verso, les
+colonnes sont inversées, et une carte seule en fin de planche va à droite.
+
 ## 6. Structure du projet
 
 ```text
