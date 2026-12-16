@@ -43,8 +43,88 @@ class LicenceController extends Controller
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
+        // Le lien de partage (signé, 7 jours) s'ouvre sans compte : c'est un tiers qui imprime.
+        $this->middleware('auth')->except('shared');
+        $this->middleware('admin')->except('shared');
+    }
+
+    /**
+     * Atelier des cartes de licence (comme les cartes scolaires et les bulletins de KalanNet) :
+     * choix du modèle, choix des disciples, puis génération du PDF dans la page avec une barre
+     * de progression, téléchargement, impression ou envoi à un tiers.
+     */
+    public function atelier(Request $request): View
+    {
+        $user = $request->user();
+        $role = strtolower((string) ($user->role->value ?? $user->role));
+        $isSalle = $role === 'maitre';
+        $ids = $this->parseIds($request->query('ids'));
+        $userIds = $this->parseIds($request->query('user_ids'));
+        $manuelleIds = $this->parseIds($request->query('manuelle_ids'));
+
+        $salles = $isSalle ? collect() : \App\Models\Salle::visibleTo($user)->orderBy('nom')->get(['id', 'nom']);
+        $salleId = $isSalle ? (int) $user->salle_id : (int) $request->query('salle_id');
+
+        $disciples = Disciple::query()->active()->visibleTo($user)
+            ->with(['grade:id,nom_grade', 'salle:id,nom'])
+            ->when($ids, fn ($q) => $q->whereIn('id', $ids), fn ($q) => $q->where('salle_id', $salleId ?: 0))
+            ->orderBy('nom')->orderBy('prenom')
+            ->get(['id', 'nom', 'prenom', 'nmle', 'grade_id', 'salle_id', 'photo']);
+
+        // Licence régionale : seules les licences payées de l'année s'impriment.
+        $ligueId = $user->scopeContext()['ligue_id'] ?? null;
+        $paid = ($role === 'ligue' && $ligueId)
+            ? array_flip(LicencePaiement::paidDiscipleIds((int) $ligueId, now()->year, $disciples->pluck('id')->all()))
+            : null;
+
+        $others = collect()
+            ->concat(empty($userIds) ? [] : User::visibleTo($user)->whereIn('id', $userIds)->get(['id', 'name'])
+                ->map(fn ($u) => ['kind' => 'user', 'id' => $u->id, 'name' => $u->name]))
+            ->concat(empty($manuelleIds) ? [] : CeintureNoireManuelle::visibleTo($user)->whereIn('id', $manuelleIds)->get()
+                ->map(fn ($m) => ['kind' => 'manuelle', 'id' => $m->id, 'name' => trim($m->prenom . ' ' . $m->nom)]));
+
+        return view('admin.licences.atelier', [
+            'isSalle' => $isSalle,
+            'meta' => $user->licenceMeta(),
+            'modeles' => $isSalle ? self::PLANCHE_MODELES : ['kieup'],
+            'modele' => $isSalle ? $this->plancheModele($request) : 'kieup',
+            'salles' => $salles,
+            'salleId' => $salleId,
+            'disciples' => $disciples,
+            'paid' => $paid,
+            'others' => $others,
+            'fromSelection' => !empty($ids) || $others->isNotEmpty(),
+            'page_title' => __('messages.licence_atelier.title'),
+        ]);
+    }
+
+    /** Envoi à un tiers : le PDF généré est déposé pour 7 jours, derrière un lien signé. */
+    public function share(Request $request): JsonResponse
+    {
+        $request->validate(['pdf' => ['required', 'file', 'mimetypes:application/pdf', 'max:51200']]);
+        $disk = Storage::disk('local');
+        foreach ($disk->files('licences-partages') as $old) {
+            if ($disk->lastModified($old) < now()->subDays(7)->getTimestamp()) {
+                $disk->delete($old);
+            }
+        }
+        $token = (string) \Illuminate\Support\Str::uuid();
+        $request->file('pdf')->storeAs('licences-partages', $token . '.pdf', 'local');
+
+        return response()->json([
+            'url' => \Illuminate\Support\Facades\URL::temporarySignedRoute('licences.partage', now()->addDays(7), ['token' => $token]),
+            'expires' => now()->addDays(7)->format('d/m/Y'),
+        ]);
+    }
+
+    /** Téléchargement public (lien signé, 7 jours) d'un PDF de cartes envoyé à un tiers. */
+    public function shared(string $token)
+    {
+        abort_unless(\Illuminate\Support\Str::isUuid($token), 404);
+        $path = 'licences-partages/' . $token . '.pdf';
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, 'cartes-de-licence.pdf', ['Content-Type' => 'application/pdf']);
     }
 
     public function disciples(Request $request): View|\Illuminate\Http\RedirectResponse
@@ -104,6 +184,8 @@ class LicenceController extends Controller
             ->all();
 
         $payload = [
+            // Chargée dans l'atelier (génération du PDF) : ni barre d'outils ni impression automatique.
+            'embed' => $request->boolean('embed'),
             'cards' => $cards,
             'meta' => $meta,
             'official' => self::OFFICIAL,
@@ -126,7 +208,8 @@ class LicenceController extends Controller
         $salle = $request->user()->salle;
         $choisi = (string) $request->query('modele', '');
         if (in_array($choisi, self::PLANCHE_MODELES, true)) {
-            if ($salle && !$request->user()->isReadOnly() && $salle->licence_modele !== $choisi) {
+            // Un simple aperçu (?apercu=1) ne change pas le modèle retenu par la salle.
+            if ($salle && !$request->boolean('apercu') && !$request->user()->isReadOnly() && $salle->licence_modele !== $choisi) {
                 $salle->update(['licence_modele' => $choisi]);
             }
 

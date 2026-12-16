@@ -35,6 +35,9 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
+// PDF de cartes de licence envoyé à un tiers pour impression : lien signé, valable 7 jours.
+Route::get('/licences/partage/{token}', [LicenceController::class, 'shared'])->middleware('signed')->name('licences.partage');
+
 Route::post('/language/{locale}', [LocaleController::class, 'update'])->name('language.update');
 
 /**
@@ -80,6 +83,8 @@ Route::middleware('auth')->group(function () {
 
         // Cartes de licence (libellé selon le rôle : LICENCE / RÉGIONALE / FÉDÉRALE)
         Route::get('licences/disciples', [LicenceController::class, 'disciples'])->name('licences.disciples');
+        Route::get('licences/atelier', [LicenceController::class, 'atelier'])->name('licences.atelier');
+        Route::post('licences/partages', [LicenceController::class, 'share'])->name('licences.share');
         Route::get('licences/signature', [LicenceController::class, 'signatureCurrent'])->name('licences.signature');
         Route::post('licences/signature', [LicenceController::class, 'signatureSave'])->name('licences.signature.save');
 

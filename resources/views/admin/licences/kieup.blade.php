@@ -142,12 +142,12 @@
     $fit = fn ($text, $tight, $tighter) => ($n = mb_strlen((string) $text)) > $tighter + 8 ? 'tightest' : ($n > $tighter ? 'tighter' : ($n > $tight ? 'tight' : ''));
 @endphp
 <body>
-    <div class="toolbar">
+    <div class="toolbar" @if($embed ?? false) style="display: none;" @endif>
         <button type="button" class="btn-print" onclick="window.print()">🖨️ Imprimer</button>
         <button type="button" onclick="window.close()">✖ Fermer</button>
     </div>
 
-    @if(!empty($unpaid) && count($unpaid))
+    @if(!empty($unpaid) && count($unpaid) && !($embed ?? false))
         {{-- Licence régionale non payée : la carte n'est pas imprimée (bandeau masqué à l'impression). --}}
         <div class="toolbar unpaid-banner" style="display: block; background: #fff3cd; color: #664d03; border: 1px solid #ffda6a; border-radius: 6px; padding: 8px 12px; font-size: 13px;">
             <strong>{{ __('messages.licences_regionales.unpaid_skipped', ['count' => count($unpaid)]) }}</strong>
@@ -158,7 +158,7 @@
 
     @foreach($pairs as $pair)
         {{-- RECTO : intérieur pliable, 2 licences par page --}}
-        <section class="mockup-page">
+        <section class="mockup-page" data-card-page data-title="Feuille {{ $loop->iteration }} · Recto" data-names="{{ $pair->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
             <div class="mockup-title">RECTO - Intérieur pliable, 2 licences par page</div>
             @foreach($pair as $c)
                 <div class="legacy-card">
@@ -209,7 +209,7 @@
         </section>
 
         {{-- VERSO : extérieur pliable, 2 licences par page --}}
-        <section class="mockup-page">
+        <section class="mockup-page" data-card-page data-title="Feuille {{ $loop->iteration }} · Verso" data-names="{{ $pair->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
             <div class="mockup-title">VERSO - Extérieur pliable, 2 licences par page</div>
             @foreach($pair as $c)
                 <div class="legacy-card">
@@ -249,8 +249,11 @@
         </section>
     @endforeach
 
+    @include('admin.licences._export')
+    @unless($embed ?? false)
     <script>
         window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });
     </script>
+    @endunless
 </body>
 </html>

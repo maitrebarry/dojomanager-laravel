@@ -142,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var counter = document.getElementById('selCount');
     var printBtn = document.getElementById('btnPrintLicences');
     var printCount = document.getElementById('printCount');
-    var licencesUrl = '{{ route('admin.licences.disciples') }}';
+    var licencesUrl = '{{ route('admin.licences.atelier') }}';
     function selectedIds() { return checks.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
     function refresh() {
         var ids = selectedIds();
@@ -156,7 +156,7 @@ document.addEventListener('DOMContentLoaded', function () {
     printBtn.addEventListener('click', function () {
         var ids = selectedIds();
         if (ids.length === 0) return;
-        window.open(licencesUrl + '?ids=' + ids.join(','), '_blank');
+        window.location.href = licencesUrl + '?ids=' + ids.join(',');
     });
     refresh();
 });

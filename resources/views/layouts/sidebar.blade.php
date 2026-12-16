@@ -31,6 +31,12 @@
                 </a>
             @endif
 
+            @if($menu('DISCIPLE_READ', ['maitre', 'federation', 'ligue']))
+                <a class="nav-link {{ request()->routeIs('admin.licences.atelier') ? 'active' : '' }}" href="{{ route('admin.licences.atelier') }}">
+                    <i class="fas fa-id-card-clip"></i> <span class="nav-text">{{ __('messages.licence_atelier.menu') }}</span>
+                </a>
+            @endif
+
             {{-- Seulement le maître d'une salle mère (des salles en dérivent, rattachées par la ligue). --}}
             @if($menu(null, ['maitre']) && $u?->salle_id && \App\Models\Salle::find($u->salle_id)?->isMere())
                 <a class="nav-link {{ request()->routeIs('admin.salles-derivees.*') ? 'active' : '' }}" href="{{ route('admin.salles-derivees.index') }}">

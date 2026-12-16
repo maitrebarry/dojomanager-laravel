@@ -179,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var checks = Array.from(document.querySelectorAll('.js-licence-check'));
     var printBtn = document.getElementById('btnPrintLicencesCn');
     var printCount = document.getElementById('printCountCn');
-    var licencesUrl = '{{ route('admin.licences.disciples') }}';
+    var licencesUrl = '{{ route('admin.licences.atelier') }}';
     function selectedIds(kind) {
         return checks.filter(function (c) { return c.checked && (c.dataset.kind || 'disciple') === kind; }).map(function (c) { return c.value; });
     }
@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (discipleIds.length) params.push('ids=' + discipleIds.join(','));
         if (userIds.length) params.push('user_ids=' + userIds.join(','));
         if (manuelleIds.length) params.push('manuelle_ids=' + manuelleIds.join(','));
-        window.open(licencesUrl + '?' + params.join('&'), '_blank');
+        window.location.href = licencesUrl + '?' + params.join('&');
     });
     refresh();
 

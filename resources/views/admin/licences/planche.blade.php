@@ -246,7 +246,7 @@
     $couleurs = \App\Support\DecorLicence::COULEURS[$modele];
 @endphp
 <body>
-    <div class="sheet-actions">
+    <div class="sheet-actions" @if($embed ?? false) style="display: none;" @endif>
         <label class="model-pick">Modèle de carte
             <select onchange="var u = new URL(location.href); u.searchParams.set('modele', this.value); location.href = u.toString();">
                 @foreach($modeles as $m)
@@ -262,7 +262,7 @@
     <div class="sheet-document m-{{ $modele }}" style="--primary: {{ $couleurs[0] }}; --secondary: {{ $couleurs[1] }}; --c1: {{ $couleurs[0] }}; --c2: {{ $couleurs[1] }};">
         @forelse($chunks as $chunkIndex => $chunk)
             {{-- RECTO --}}
-            <section class="print-page">
+            <section class="print-page" data-card-page data-title="Planche {{ $chunkIndex + 1 }} · Recto" data-names="{{ $chunk->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
                 <div class="page-title">RECTO - Planche {{ $chunkIndex + 1 }} · Taille réelle 100 % · Recto-verso bord long · Couper suivant ces repères</div>
                 <table class="cards-grid">
                     @foreach($chunk->chunk(2) as $row)
@@ -279,7 +279,7 @@
             </section>
 
             {{-- VERSO --}}
-            <section class="print-page">
+            <section class="print-page" data-card-page data-title="Planche {{ $chunkIndex + 1 }} · Verso" data-names="{{ $chunk->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
                 <div class="page-title">VERSO - Planche {{ $chunkIndex + 1 }}</div>
                 {{-- Colonnes inversées : une fois la feuille retournée (bord long), la carte
                      de gauche du recto se trouve à droite au verso. --}}
@@ -301,7 +301,7 @@
         @endforelse
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
+    @include('admin.licences._export')
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script>
         // PDF direct, sans passer par la boîte d'impression : chaque page est capturée puis
@@ -344,7 +344,9 @@
             });
         });
 
+        @unless($embed ?? false)
         window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });
+        @endunless
     </script>
 </body>
 </html>

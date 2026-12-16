@@ -477,6 +477,30 @@ Chaque dos porte le nom et le n° du disciple. Avec un retournement sur le **bor
 long**, chaque verso tombe exactement au dos de son recto : sur la page verso, les
 colonnes sont inversées, et une carte seule en fin de planche va à droite.
 
+### 5.18. Atelier des cartes de licence
+
+Menu **Cartes de licence** : la salle comme la ligue y préparent leurs cartes, sur le
+modèle des cartes scolaires et des bulletins de KalanNet. Les boutons « Imprimer les
+licences » des listes (Disciples, Pratiquants, Ceintures noires) y mènent avec la
+sélection.
+
+1. **Modèle** : vignettes, aperçu avec un vrai disciple, modèle retenu marqué
+   « Choisi ». Salle : Élégant, Vagues, Prestige, Moderne. Ligue : Officiel pliable
+   (Kieup).
+2. **Disciples** : la sélection reçue, ou une salle à choisir, avec une recherche.
+   Pour la ligue, les licences non payées sont grisées, avec un lien pour les régler.
+3. **Génération** : un écran plein page montre la roue tricolore, la barre de
+   progression, les pages en attente, les pages prêtes et l'aperçu. Chaque page est
+   dessinée dans le navigateur, puis assemblée en un PDF A4. On peut ensuite le
+   **télécharger**, l'**imprimer** ou l'**envoyer** :
+   - partage natif (sur téléphone, WhatsApp, e-mail…, fichier joint) ;
+   - ou **lien de téléchargement** valable 7 jours (signé, sans compte), à copier ou
+     à envoyer par WhatsApp ou e-mail, pour qu'un tiers (imprimerie, secrétariat)
+     l'imprime.
+
+Les fichiers partagés sont gardés dans `storage/app/private/licences-partages` et
+supprimés après 7 jours.
+
 ## 6. Structure du projet
 
 ```text

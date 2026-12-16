@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', function () {
         refresh();
     });
     button.addEventListener('click', function () {
-        if (ids().length) { window.open(@js(route('admin.licences.disciples')) + '?ids=' + ids().join(','), '_blank'); }
+        if (ids().length) { window.location.href = @js(route('admin.licences.atelier')) + '?ids=' + ids().join(','); }
     });
     refresh();
 });
