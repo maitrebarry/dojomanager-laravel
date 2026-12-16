@@ -580,6 +580,8 @@ return [
             'view' => 'Voir',
             'error_source' => 'Impossible de préparer les cartes.',
             'error_source_help' => 'Vérifiez la sélection (licences payées pour la ligue) et la connexion internet, puis réessayez.',
+            'error_timeout' => 'La génération a pris trop de temps.',
+            'error_timeout_help' => 'La connexion est peut-être lente : réessayez avec moins de disciples à la fois.',
             'pick_first' => 'Cochez au moins un disciple pour voir l\'aperçu.',
             'send_title' => 'Envoyer le PDF',
             'send_text' => 'Pour qu\'une autre personne (imprimerie, secrétariat…) imprime les cartes.',

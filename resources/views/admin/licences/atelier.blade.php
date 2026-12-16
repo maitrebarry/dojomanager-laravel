@@ -348,6 +348,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function showImage(src) { $('genPlaceholder').style.display = 'none'; $('genPreviewPdf').style.display = 'none'; var im = $('genPreviewImg'); im.src = src; im.style.display = 'block'; }
     function showPdf(url) { $('genPlaceholder').style.display = 'none'; $('genPreviewImg').style.display = 'none'; var f = $('genPreviewPdf'); f.src = url; f.style.display = 'block'; }
+    // Une promesse qui échoue (timeout) si elle n'aboutit pas à temps : jamais de roue sans fin.
+    function within(promise, ms) {
+        return new Promise(function (resolve, reject) {
+            var t = setTimeout(function () { reject(new Error('timeout')); }, ms);
+            promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+        });
+    }
     function waitLoaded(frame) {
         return new Promise(function (resolve, reject) {
             frame.onload = function () {
@@ -377,11 +384,14 @@ document.addEventListener('DOMContentLoaded', function () {
         $('genSub').textContent = T.sub.replace(':count', $('genCount').textContent).replace(':model', modelName);
         gen.classList.add('show'); document.body.style.overflow = 'hidden';
         var frame = $('genSource');
-        var loaded = waitLoaded(frame);
+        var loaded = within(waitLoaded(frame), 120000);
         frame.src = sourceUrl();
-        loaded.then(function (w) { return run(w); }).catch(function () {
-            gen.classList.add('done'); progress(0, 0, T.error_source); status(T.error_source, 'ko');
-            $('genPending').innerHTML = '<div class="gen-empty" style="color: var(--r)">' + T.error_source_help + '</div>';
+        loaded.then(function (w) { return run(w); }).catch(function (e) {
+            var slow = e && e.message === 'timeout';
+            frame.src = 'about:blank';
+            gen.classList.add('done');
+            progress(0, 0, slow ? T.error_timeout : T.error_source); status(slow ? T.error_timeout : T.error_source, 'ko');
+            $('genPending').innerHTML = '<div class="gen-empty" style="color: var(--r)">' + (slow ? T.error_timeout_help : T.error_source_help) + '</div>';
         });
     });
 
@@ -397,7 +407,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return chain.then(function () {
                 var row = $('gp-' + i); row.classList.add('active'); row.querySelector('.dot').textContent = '⟳';
                 progress(done, total, T.capturing.replace(':page', page.title));
-                return w.DojoCards.capture(i).then(function (shot) {
+                return within(w.DojoCards.capture(i), 90000).then(function (shot) {
                     if (i > 0) doc.addPage();
                     doc.addImage(shot.img, 'JPEG', 8, 8, 194, 194 * shot.height / shot.width);
                     done++;

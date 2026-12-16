@@ -10,6 +10,7 @@ use App\Models\LicencePaiement;
 use App\Models\Signature;
 use App\Models\User;
 use App\Support\Discipline;
+use App\Support\ImageCarte;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -209,7 +210,7 @@ class LicenceController extends Controller
             'meta' => $meta,
             'official' => self::OFFICIAL,
             // Signature de repli (celle de l'émetteur connecté).
-            'signature' => $issuerSignature?->signature_data,
+            'signature' => ImageCarte::fromDataUri($issuerSignature?->signature_data),
             // Disciples écartés faute de licence régionale payée (bandeau, non imprimé).
             'unpaid' => $unpaid->map(fn (Disciple $d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->sort()->values(),
             'unpaidPayUrl' => $unpaid->isEmpty() ? null : route($role === 'maitre' ? 'admin.cartes-salle.index' : 'admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')]),
@@ -381,11 +382,11 @@ class LicenceController extends Controller
                 ? $meta['badge_type'] . ' DE LA SALLE ' . preg_replace('/^SALLE\s+/u', '', mb_strtoupper($salle->nom))
                 : $meta['badge_type'],
             'photo' => $this->photoData($d),
-            'signature' => $signature?->signature_data,
+            'signature' => ImageCarte::fromDataUri($signature?->signature_data),
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-            'grade_rows' => $this->gradeRows($d, $federation, $signature?->signature_data, $signerName, $signerGrade),
+            'grade_rows' => $this->gradeRows($d, $federation, ImageCarte::fromDataUri($signature?->signature_data), $signerName, $signerGrade),
         ], $role, $ligue, $d->grade?->niveau);
     }
 
@@ -480,7 +481,7 @@ class LicenceController extends Controller
             'discipline' => Discipline::forFederation($federation),
             'license_label' => $meta['badge_type'],
             'photo' => $this->fileToDataUri($u->avatar),
-            'signature' => $signature?->signature_data,
+            'signature' => ImageCarte::fromDataUri($signature?->signature_data),
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
@@ -520,7 +521,7 @@ class LicenceController extends Controller
             'discipline' => Discipline::forFederation($federation),
             'license_label' => $meta['badge_type'],
             'photo' => $this->fileToDataUri($m->photo_path),
-            'signature' => $signature?->signature_data,
+            'signature' => ImageCarte::fromDataUri($signature?->signature_data),
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
@@ -540,9 +541,9 @@ class LicenceController extends Controller
     {
         // Carte de salle (maître) : ni cachet ni signature du DTN.
         $images = $ligue && $role !== 'maitre' ? ($this->ligueImages[$ligue->id] ??= [
-            'president' => $this->fileToDataUri($ligue->signature_president),
-            'cachet' => $this->fileToDataUri($ligue->cachet),
-            'dtn' => $this->fileToDataUri($ligue->signature_dtn),
+            'president' => $this->fileToDataUri($ligue->signature_president, ImageCarte::SIGNATURE),
+            'cachet' => $this->fileToDataUri($ligue->cachet, ImageCarte::SIGNATURE),
+            'dtn' => $this->fileToDataUri($ligue->signature_dtn, ImageCarte::SIGNATURE),
         ]) : ['president' => null, 'cachet' => null, 'dtn' => null];
 
         $regional = $role === 'ligue';
@@ -565,28 +566,9 @@ class LicenceController extends Controller
         return [$parts[0] ?? $fullName, $parts[1] ?? ''];
     }
 
-    /** Convertit un chemin de fichier (disque public) ou une URL/data URI en data URI, sinon null. */
-    private function fileToDataUri(?string $path): ?string
+    /** Image du disque public (ou URL / data URI) en data URI, réduite à la taille de la carte. */
+    private function fileToDataUri(?string $path, int $max = ImageCarte::PHOTO): ?string
     {
-        if (empty($path)) {
-            return null;
-        }
-
-        if (str_starts_with($path, 'http') || str_starts_with($path, 'data:')) {
-            return $path;
-        }
-
-        try {
-            if (Storage::disk('public')->exists($path)) {
-                $bytes = Storage::disk('public')->get($path);
-                $mime = Storage::disk('public')->mimeType($path) ?: 'image/jpeg';
-
-                return 'data:' . $mime . ';base64,' . base64_encode($bytes);
-            }
-        } catch (\Throwable) {
-            // Ignore : on retombe sur le placeholder de la vue.
-        }
-
-        return null;
+        return ImageCarte::fromPath($path, $max);
     }
 }
