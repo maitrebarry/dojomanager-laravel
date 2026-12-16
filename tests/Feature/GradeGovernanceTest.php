@@ -183,4 +183,42 @@ class GradeGovernanceTest extends TestCase
         $this->actingAs($this->maitre)->get($history)->assertForbidden();
         $this->actingAs($this->maitre)->get(route('admin.disciples.grades.index'))->assertDontSee($history)->assertSee('Faite');
     }
+
+    public function test_president_cancels_a_wrongly_accepted_change(): void
+    {
+        // Cas réel : passation 9e → 8e, puis demande acceptée par erreur 8e → 7e.
+        $d = $this->disciple(true);
+        $d->update(['grade_id' => $this->grades[2]->id, 'date_obtention_grade' => '2026-06-28']);
+        $d->gradeHistoriques()->create(['grade_id' => $this->grades[2]->id, 'date_obtention' => '2026-06-28']);
+        $this->promote($d, 'Rectification de date');
+        $this->actingAs($this->president)->post(route('admin.grade-changes.accept', GradeChangeRequest::firstOrFail()))->assertSessionHas('success');
+        $this->assertSame($this->grades[3]->id, $d->fresh()->grade_id);
+        $change = GradeChange::where('source', 'DEMANDE')->firstOrFail();
+
+        // Le maître et le secrétaire ne peuvent pas annuler ; le motif est obligatoire.
+        $this->actingAs($this->secretaire)->post(route('admin.grade-changes.revert', $change), ['motif' => 'x'])->assertForbidden();
+        $this->actingAs($this->president)->get(route('admin.grade-changes.index'))->assertSee(route('admin.grade-changes.revert', $change), false);
+        $this->actingAs($this->president)->post(route('admin.grade-changes.revert', $change))->assertSessionHas('warning');
+
+        $this->actingAs($this->president)->post(route('admin.grade-changes.revert', $change), ['motif' => 'Acceptée par erreur'])->assertSessionHas('success');
+        $d->refresh();
+        $this->assertSame($this->grades[2]->id, $d->grade_id);
+        $this->assertSame('2026-06-28', $d->date_obtention_grade?->format('Y-m-d') ?? substr((string) $d->getRawOriginal('date_obtention_grade'), 0, 10));
+        $this->assertFalse($d->gradeHistoriques()->where('grade_id', $this->grades[3]->id)->exists());
+        $this->assertNotNull($change->fresh()->reverted_at);
+        $this->assertSame(GradeChangeRequest::CANCELLED, GradeChangeRequest::firstOrFail()->statut);
+        $this->assertTrue(GradeChange::where('source', 'DIRECT')->where('to_grade_id', $this->grades[2]->id)->where('details', 'like', '%Acceptée par erreur%')->exists());
+
+        // Pas deux fois.
+        $this->actingAs($this->president)->post(route('admin.grade-changes.revert', $change), ['motif' => 'encore'])->assertSessionHas('error');
+        $this->actingAs($this->president)->get(route('admin.grade-changes.index'))->assertDontSee(route('admin.grade-changes.revert', $change), false)->assertSee('Annulé');
+    }
+
+    public function test_grade_updates_page_checks_nobody_by_default(): void
+    {
+        $this->disciple(false);
+        $html = $this->actingAs($this->maitre)->get(route('admin.disciples.grades.index'))->assertOk()->getContent();
+        $this->assertDoesNotMatchRegularExpression('/<input[^>]*js-disciple-check[^>]*checked/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<input[^>]*id="selectAll"[^>]*checked/', $html);
+    }
 }

@@ -14,6 +14,7 @@ class GradeChangeRequest extends Model
     public const PENDING = 'EN_ATTENTE';
     public const ACCEPTED = 'ACCEPTEE';
     public const REFUSED = 'REFUSEE';
+    public const CANCELLED = 'ANNULEE';   // acceptée puis annulée par la ligue
 
     /** Changement de grade, ou rectification des dates d'obtention (ouverte une seule fois). */
     public const TYPE_GRADE = 'GRADE';

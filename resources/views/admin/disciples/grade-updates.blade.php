@@ -51,7 +51,7 @@
     <div class="card card-navbar shadow-sm">
         <div class="card-header card-header-navbar d-flex flex-wrap gap-2 justify-content-between align-items-center">
             <div class="d-flex align-items-center gap-2">
-                <input type="checkbox" class="form-check-input" id="selectAll" checked>
+                <input type="checkbox" class="form-check-input" id="selectAll">
                 <label for="selectAll" class="mb-0">{{ __('messages.disciple_grades.select_all') }}</label>
             </div>
             <div class="d-flex flex-wrap gap-2">
@@ -77,7 +77,7 @@
                 </button>
                 <input type="text" name="motif" maxlength="500" value="{{ old('motif') }}" class="form-control form-control-sm" style="min-width: 220px;"
                        placeholder="{{ __('messages.grade_governance.motif_placeholder') }}">
-                <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                <button type="button" class="btn btn-sm btn-warning fw-semibold" id="applyGrades">
                     <i class="fas fa-save me-1"></i> {{ __('messages.grade_governance.apply') }}
                 </button>
             </div>
@@ -98,7 +98,7 @@
                     @forelse($disciples as $disciple)
                         @php $nextGradeId = $nextGradeMap[$disciple->grade_id ?? 0] ?? null; @endphp
                         <tr>
-                            <td><input type="checkbox" class="form-check-input js-disciple-check" name="disciple_ids[]" value="{{ $disciple->id }}" checked></td>
+                            <td><input type="checkbox" class="form-check-input js-disciple-check" name="disciple_ids[]" value="{{ $disciple->id }}"></td>
                             <td class="fw-semibold">{{ $disciple->full_name }}</td>
                             <td>
                                 {{ $disciple->grade?->nom_grade ?? __('messages.disciple_grades.no_grade') }}
@@ -196,6 +196,16 @@ document.addEventListener('DOMContentLoaded', function () {
     checks.forEach(function (c) { c.addEventListener('change', function () {
         selectAll.checked = checks.every(function (i) { return i.checked; });
     }); });
+
+    // « Appliquer » : confirmation qui rappelle combien de disciples et vers quel grade.
+    document.getElementById('applyGrades').addEventListener('click', function () {
+        var n = checks.filter(function (c) { return c.checked; }).length;
+        if (!n) { window.dojoToast('warning', @js(__('messages.disciple_grades.no_selection'))); return; }
+        if (!this.form.reportValidity()) { return; }
+        var mode = document.getElementById('updateMode');
+        var target = mode.value === 'custom' ? document.getElementById('targetGrade').selectedOptions[0].text : @js(__('messages.disciple_grades.mode_next'));
+        dojoConfirmAction(this.form, @js(__('messages.grade_governance.apply_confirm')).replace(':count', n).replace(':target', target));
+    });
 
     var updateMode = document.getElementById('updateMode');
     var targetGrade = document.getElementById('targetGrade');

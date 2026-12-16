@@ -93,6 +93,7 @@
             <thead class="table-light"><tr>
                 <th>{{ __('messages.grade_governance.when') }}</th><th>{{ __('messages.full_name') }}</th><th>{{ __('messages.pratiquants.col_salle') }}</th>
                 <th>{{ __('messages.grade_governance.change') }}</th><th>{{ __('messages.grade_governance.source') }}</th><th>{{ __('messages.grade_governance.by') }}</th>
+                @if($canDecide)<th></th>@endif
             </tr></thead>
             <tbody>
                 @forelse($journal as $j)
@@ -108,15 +109,29 @@
                                 @if($j->details)<div class="text-muted">{{ $j->details }}</div>@endif
                             @endif
                         </td>
-                        <td><span class="badge text-bg-light border">{{ __('messages.grade_governance.source_' . $j->source) }}</span></td>
+                        <td>
+                            <span class="badge text-bg-light border">{{ __('messages.grade_governance.source_' . $j->source) }}</span>
+                            @if($j->reverted_at)<span class="badge bg-secondary ms-1" title="{{ $j->reverted_at->format('d/m/Y H:i') }}"><i class="fas fa-rotate-left me-1"></i>{{ __('messages.grade_governance.reverted_badge') }}</span>@endif
+                        </td>
                         <td class="small">{{ $j->user?->name }}</td>
+                        @if($canDecide)
+                            <td class="text-end">
+                                @if(\App\Http\Controllers\Admin\GradeChangeController::revertable($j))
+                                    <button type="button" class="btn btn-sm btn-outline-danger" title="{{ __('messages.grade_governance.revert') }}" data-url="{{ route('admin.grade-changes.revert', $j) }}"
+                                            onclick="var f = document.getElementById('revertForm'); f.action = this.dataset.url; dojoPromptText(f, {field: 'motif', title: @js(__('messages.grade_governance.revert_title', ['name' => trim(($j->disciple?->prenom ?? '') . ' ' . ($j->disciple?->nom ?? '')), 'from' => $j->toGrade?->nom_grade, 'to' => $j->fromGrade?->nom_grade ?? '—'])), placeholder: @js(__('messages.grade_governance.revert_placeholder')), confirmColor: '#dc3545'});">
+                                        <i class="fas fa-rotate-left"></i>
+                                    </button>
+                                @endif
+                            </td>
+                        @endif
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center text-muted py-3">{{ __('messages.grade_governance.no_journal') }}</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted py-3">{{ __('messages.grade_governance.no_journal') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+    <form method="POST" id="revertForm" class="d-none">@csrf<input type="hidden" name="motif"></form>
     @if($journal->hasPages())<div class="card-footer bg-white">{{ $journal->links() }}</div>@endif
 </div>
 @endsection

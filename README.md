@@ -426,6 +426,16 @@ demandes à décider. Elle tient aussi le **journal** de chaque changement : pas
 demande acceptée, changement direct, saisie et correction de dates, avec l'auteur
 et la date.
 
+**Annuler un changement.** Une demande acceptée par erreur se corrige depuis le
+journal. Le président, ou la permission `GRADES_VALIDER`, clique sur « Annuler ce
+changement » ↺ et donne un motif obligatoire. Le disciple retrouve le grade
+précédent avec sa date, et la date du grade annulé est retirée. La ligne passe
+« Annulé », la demande devient « Annulée », et l'annulation est inscrite au
+journal. Le bouton n'apparaît que si le disciple est encore à ce grade.
+
+Sur « Mise à jour des grades », aucun disciple n'est coché d'office. « Appliquer »
+demande une confirmation qui rappelle le nombre de disciples et le grade visé.
+
 ## 6. Structure du projet
 
 ```text

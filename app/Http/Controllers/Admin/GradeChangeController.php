@@ -40,7 +40,7 @@ class GradeChangeController extends Controller
                 ->with(['disciple:id,prenom,nom', 'salle:id,nom', 'requestedGrade:id,nom_grade', 'decidedBy:id,name'])
                 ->latest('decided_at')->limit(30)->get(),
             'journal' => GradeChange::visibleTo($user)->when($source, fn ($q, $s) => $q->where('source', $s))
-                ->with(['disciple:id,prenom,nom', 'salle:id,nom', 'fromGrade:id,nom_grade', 'toGrade:id,nom_grade', 'user:id,name'])
+                ->with(['disciple:id,prenom,nom,grade_id', 'salle:id,nom', 'fromGrade:id,nom_grade', 'toGrade:id,nom_grade', 'user:id,name'])
                 ->latest()->paginate(40)->withQueryString(),
             'source' => $source,
             'canDecide' => GradeGovernance::canDecide($user),
@@ -98,6 +98,48 @@ class GradeChangeController extends Controller
         ]);
 
         return back()->with('success', __('messages.grade_governance.refused'));
+    }
+
+    /**
+     * Annule un changement de grade du journal (ex. demande acceptée par erreur) : le disciple
+     * retrouve le grade précédent, la date du grade annulé est retirée. Motif obligatoire, journalisé.
+     */
+    public function revert(Request $request, GradeChange $change): RedirectResponse
+    {
+        abort_unless(GradeGovernance::canDecide($request->user()), 403, __('messages.grade_governance.decide_forbidden'));
+        abort_unless(GradeChange::visibleTo($request->user())->whereKey($change->id)->exists(), 403, __('messages.out_of_scope'));
+        $motif = trim((string) ($request->validate(['motif' => ['nullable', 'string', 'max:500']])['motif'] ?? ''));
+        if ($motif === '') {
+            return back()->with('warning', __('messages.grade_governance.revert_motif_required'));
+        }
+        $disciple = $change->disciple;
+        if (!$this->revertable($change) || !$disciple) {
+            return back()->with('error', __('messages.grade_governance.revert_impossible'));
+        }
+
+        DB::transaction(function () use ($change, $disciple, $motif, $request) {
+            DiscipleGradeHistorique::where('disciple_id', $disciple->id)->where('grade_id', $change->to_grade_id)->delete();
+            $previousDate = $change->from_grade_id
+                ? DiscipleGradeHistorique::where('disciple_id', $disciple->id)->where('grade_id', $change->from_grade_id)->value('date_obtention')
+                : null;
+            $disciple->update(['grade_id' => $change->from_grade_id, 'date_obtention_grade' => $previousDate]);
+            $change->update(['reverted_at' => now()]);
+            if ($change->request_id) {
+                GradeChangeRequest::whereKey($change->request_id)->update(['statut' => GradeChangeRequest::CANCELLED]);
+            }
+            GradeGovernance::log($disciple, $change->to_grade_id, $change->from_grade_id, 'DIRECT', $request->user(), [
+                'details' => __('messages.grade_governance.revert_details', ['motif' => $motif]),
+            ]);
+        });
+
+        return back()->with('success', __('messages.grade_governance.reverted', ['name' => $disciple->prenom . ' ' . $disciple->nom]));
+    }
+
+    /** Annulable : changement de grade, pas déjà annulé, et le disciple est toujours à ce grade. */
+    public static function revertable(GradeChange $change): bool
+    {
+        return $change->source !== 'DATES' && !$change->reverted_at && $change->to_grade_id
+            && (int) $change->disciple?->grade_id === (int) $change->to_grade_id;
     }
 
     private function guard(Request $request, GradeChangeRequest $demande): void

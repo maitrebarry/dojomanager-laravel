@@ -151,6 +151,7 @@ Route::middleware('auth')->group(function () {
         // Changements de grade : demandes des maîtres décidées par la ligue, et journal
         Route::get('changements-grade', [\App\Http\Controllers\Admin\GradeChangeController::class, 'index'])->name('grade-changes.index');
         Route::post('changements-grade/{demande}/accepter', [\App\Http\Controllers\Admin\GradeChangeController::class, 'accept'])->name('grade-changes.accept');
+        Route::post('changements-grade/journal/{change}/annuler', [\App\Http\Controllers\Admin\GradeChangeController::class, 'revert'])->name('grade-changes.revert');
         Route::post('changements-grade/{demande}/refuser', [\App\Http\Controllers\Admin\GradeChangeController::class, 'refuse'])->name('grade-changes.refuse');
         Route::post('disciples/{disciple}/demande-dates', [DiscipleGradeController::class, 'requestDates'])->name('disciples.grades.request-dates');
         Route::get('disciples/{disciple}/grades-historique', [DiscipleGradeController::class, 'history'])->name('disciples.grades.history');
