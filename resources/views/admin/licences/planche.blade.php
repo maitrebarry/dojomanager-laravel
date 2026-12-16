@@ -259,6 +259,14 @@
         <button type="button" class="btn-close" onclick="window.close()">✖ Fermer</button>
     </div>
 
+    @if(!empty($unpaid) && count($unpaid) && !($embed ?? false))
+        <div class="sheet-actions" style="display: block; background: #fff3cd; color: #664d03; border: 1px solid #ffda6a; border-radius: 6px; padding: 8px 12px; font-size: 13px;">
+            <strong>{{ __('messages.cartes_salle.unpaid_skipped', ['count' => count($unpaid)]) }}</strong>
+            {{ collect($unpaid)->implode(', ') }}.
+            <a href="{{ $unpaidPayUrl }}" style="color: #664d03; font-weight: 700;">{{ __('messages.licences_regionales.pay_them') }}</a>
+        </div>
+    @endif
+
     <div class="sheet-document m-{{ $modele }}" style="--primary: {{ $couleurs[0] }}; --secondary: {{ $couleurs[1] }}; --c1: {{ $couleurs[0] }}; --c2: {{ $couleurs[1] }};">
         @forelse($chunks as $chunkIndex => $chunk)
             {{-- RECTO --}}

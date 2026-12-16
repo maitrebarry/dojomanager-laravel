@@ -79,7 +79,7 @@
                             <th>{{ __('messages.full_name') }}</th>
                             <th>{{ __('messages.grade') }}</th>
                             <th>{{ __('messages.salle') }}</th>
-                            @if($paid !== null)<th>{{ __($L . 'licence_status') }}</th>@endif
+                            @if($paid !== null)<th>{{ __($L . ($isSalle ? 'card_status' : 'licence_status')) }}</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -95,7 +95,7 @@
                                         @if($ok)
                                             <span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-check me-1"></i>{{ __($L . 'paid') }}</span>
                                         @else
-                                            <a href="{{ route('admin.licences-regionales.index', ['ids' => $d->id]) }}" class="badge bg-warning text-dark text-decoration-none"><i class="fas fa-coins me-1"></i>{{ __($L . 'unpaid') }}</a>
+                                            <a href="{{ route($payRoute, ['ids' => $d->id]) }}" class="badge bg-warning text-dark text-decoration-none"><i class="fas fa-coins me-1"></i>{{ __($L . 'unpaid') }}</a>
                                         @endif
                                     </td>
                                 @endif
@@ -112,7 +112,7 @@
                 </table>
             </div>
             @if($paid !== null && count($paid) < $disciples->count())
-                <div class="small text-muted mt-2"><i class="fas fa-circle-info me-1"></i>{{ __($L . 'unpaid_help') }}</div>
+                <div class="small text-muted mt-2"><i class="fas fa-circle-info me-1"></i>{{ __($L . ($isSalle ? 'unpaid_help_salle' : 'unpaid_help')) }}</div>
             @endif
         @endif
     </div>

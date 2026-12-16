@@ -88,6 +88,13 @@ Route::middleware('auth')->group(function () {
         Route::get('licences/signature', [LicenceController::class, 'signatureCurrent'])->name('licences.signature');
         Route::post('licences/signature', [LicenceController::class, 'signatureSave'])->name('licences.signature.save');
 
+        // Cartes de licence de la salle payantes : tarif de la salle, paiement groupé, reçus
+        Route::get('cartes-salle', [\App\Http\Controllers\Admin\CarteSalleController::class, 'index'])->name('cartes-salle.index');
+        Route::post('cartes-salle/tarif', [\App\Http\Controllers\Admin\CarteSalleController::class, 'saveTarif'])->name('cartes-salle.tarif');
+        Route::post('cartes-salle/paiement', [\App\Http\Controllers\Admin\CarteSalleController::class, 'pay'])->name('cartes-salle.pay');
+        Route::get('cartes-salle/recus/{reference}', [\App\Http\Controllers\Admin\CarteSalleController::class, 'receipt'])->name('cartes-salle.receipt');
+        Route::delete('cartes-salle/recus/{reference}', [\App\Http\Controllers\Admin\CarteSalleController::class, 'destroy'])->name('cartes-salle.destroy');
+
         // Licences régionales payantes : tarif de la ligue, paiement groupé, reçus
         Route::get('licences-regionales', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'index'])->name('licences-regionales.index');
         Route::post('licences-regionales/tarif', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'saveTarif'])->name('licences-regionales.tarif');

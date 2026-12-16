@@ -76,6 +76,11 @@ class LicenceController extends Controller
         $paid = ($role === 'ligue' && $ligueId)
             ? array_flip(LicencePaiement::paidDiscipleIds((int) $ligueId, now()->year, $disciples->pluck('id')->all()))
             : null;
+        // Carte de la salle payante (tarif fixé pour l'année) : seules les cartes payées s'impriment.
+        if ($isSalle && $salleId) {
+            $printable = \App\Models\CarteSallePaiement::printableIds($salleId, now()->year, $disciples->pluck('id')->all());
+            $paid = $printable === null ? null : array_flip($printable);
+        }
 
         $others = collect()
             ->concat(empty($userIds) ? [] : User::visibleTo($user)->whereIn('id', $userIds)->get(['id', 'name'])
@@ -92,6 +97,7 @@ class LicenceController extends Controller
             'salleId' => $salleId,
             'disciples' => $disciples,
             'paid' => $paid,
+            'payRoute' => $isSalle ? 'admin.cartes-salle.index' : 'admin.licences-regionales.index',
             'others' => $others,
             'fromSelection' => !empty($ids) || $others->isNotEmpty(),
             'page_title' => __('messages.licence_atelier.title'),
@@ -174,6 +180,19 @@ class LicenceController extends Controller
                     ->with('error', __('messages.licences_regionales.unpaid_blocked', ['count' => $unpaid->count(), 'annee' => now()->year]));
             }
         }
+        // Carte de la salle : si la salle a fixé un tarif cette année, seules les cartes payées s'impriment.
+        $salleId = $request->user()->salle_id;
+        if ($role === 'maitre' && $salleId && $disciples->isNotEmpty()) {
+            $printable = \App\Models\CarteSallePaiement::printableIds((int) $salleId, now()->year, $disciples->pluck('id')->all());
+            if ($printable !== null) {
+                $ok = array_flip($printable);
+                [$disciples, $unpaid] = $disciples->partition(fn (Disciple $d) => isset($ok[$d->id]));
+                if ($disciples->isEmpty() && $gestionnaires->isEmpty() && $manuelles->isEmpty()) {
+                    return redirect()->route('admin.cartes-salle.index', ['ids' => $unpaid->pluck('id')->implode(',')])
+                        ->with('error', __('messages.cartes_salle.unpaid_blocked', ['count' => $unpaid->count(), 'annee' => now()->year]));
+                }
+            }
+        }
         $issuerSignature = $this->currentSignature($request->user());
 
         $cards = $disciples->map(fn (Disciple $d) => $this->buildCard($d, $role, $meta, $issuerSignature))
@@ -193,7 +212,7 @@ class LicenceController extends Controller
             'signature' => $issuerSignature?->signature_data,
             // Disciples écartés faute de licence régionale payée (bandeau, non imprimé).
             'unpaid' => $unpaid->map(fn (Disciple $d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->sort()->values(),
-            'unpaidPayUrl' => $unpaid->isEmpty() ? null : route('admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')]),
+            'unpaidPayUrl' => $unpaid->isEmpty() ? null : route($role === 'maitre' ? 'admin.cartes-salle.index' : 'admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')]),
         ];
 
         // Maître → planche de cartes ; ligue / fédération / superadmin → maquette Kieup.

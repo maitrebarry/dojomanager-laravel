@@ -97,6 +97,9 @@
                     <a class="nav-link {{ request()->routeIs('admin.mensualites.*') ? 'active' : '' }}" href="{{ route('admin.mensualites.index') }}">
                         <i class="fas fa-calendar"></i> <span class="nav-text">{{ __('messages.cotisations.title') }}</span>
                     </a>
+                    <a class="nav-link {{ request()->routeIs('admin.cartes-salle.*') ? 'active' : '' }}" href="{{ route('admin.cartes-salle.index') }}">
+                        <i class="fas fa-id-card"></i> <span class="nav-text">{{ __('messages.cartes_salle.menu') }}</span>
+                    </a>
                 @endif
                 @if($showCotisations)
                     <a class="nav-link {{ request()->routeIs('admin.cotisations-annuelles.*') ? 'active' : '' }}" href="{{ route('admin.cotisations-annuelles.index') }}">

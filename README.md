@@ -501,6 +501,22 @@ sélection.
 Les fichiers partagés sont gardés dans `storage/app/private/licences-partages` et
 supprimés après 7 jours.
 
+### 5.19. Paiement des cartes de la salle
+
+Menu **Paiement des cartes** (Finances, maître de salle), sur le modèle de la licence
+régionale :
+
+1. **Tarif** : le maître fixe le prix de la carte pour l'année. Sans tarif, la carte
+   reste gratuite et s'imprime librement.
+2. **Encaissement groupé** : on coche les disciples non payés, on choisit le mode de
+   paiement, et un seul **reçu PDF** (`CS{salle}-{année}-0001`) couvre tout le groupe.
+   Un disciple ne peut pas payer deux fois la même année. Un reçu peut être annulé.
+3. **Impression** : dès qu'un tarif existe, seules les cartes payées s'impriment.
+   Dans l'atelier, les non payées sont grisées avec un lien vers l'encaissement. Sur
+   la planche, un bandeau indique les cartes écartées.
+
+Tables : `carte_salle_tarifs`, `carte_salle_paiements` (à migrer sur le serveur).
+
 ## 6. Structure du projet
 
 ```text
