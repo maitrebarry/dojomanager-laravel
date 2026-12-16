@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\AuthorizesScope;
 use App\Http\Controllers\Controller;
 use App\Models\Disciple;
+use App\Models\DiscipleGradeHistorique;
 use App\Models\Federation;
 use App\Models\Grade;
 use App\Models\GradePassageCandidate;
@@ -13,6 +14,7 @@ use App\Models\Ligue;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -26,7 +28,7 @@ class GradePassageSessionController extends Controller
         $this->middleware('admin');
         $this->middleware('permission:PASSAGEGRADES_READ')->only(['index', 'soumission', 'examen', 'show', 'attestation', 'ficheNotation']);
         $this->middleware('permission:PASSAGEGRADES_MANAGE')->only(['configuration']);
-        $this->middleware('permission:PASSAGEGRADES_MANAGE')->only(['create', 'store', 'addCandidate', 'addCandidatesBatch', 'edit', 'update', 'pay', 'evaluate', 'saveExamNotes', 'finalize', 'removeCandidate', 'destroy']);
+        $this->middleware('permission:PASSAGEGRADES_MANAGE')->only(['create', 'store', 'addCandidate', 'addCandidatesBatch', 'edit', 'update', 'pay', 'evaluate', 'saveExamNotes', 'decideBatch', 'finalize', 'reopen', 'removeCandidate', 'destroy']);
     }
 
     public function index(): View|RedirectResponse
@@ -194,7 +196,8 @@ class GradePassageSessionController extends Controller
             $candidates = $this->byGrade($session->candidats->where('statut', 'VALIDE'), true);
 
             $total = $candidates->count();
-            $evaluated = $candidates->whereNotNull('moyenne_generale')->count();
+            // Évalué : noté, ou admis / ajourné directement (sans notes).
+            $evaluated = $candidates->filter(fn ($c) => $c->resultat || $c->moyenne_generale !== null)->count();
             $completion = [
                 'total' => $total,
                 'evaluated' => $evaluated,
@@ -454,12 +457,77 @@ class GradePassageSessionController extends Controller
         return back()->with('success', __('messages.grade_passages.evaluated'));
     }
 
+    /**
+     * Décision groupée : les candidats cochés (candidatures validées) sont admis — ou ajournés —
+     * sans saisir de notes ; les notes déjà saisies sont gardées.
+     */
+    public function decideBatch(Request $request, GradePassageSession $grade_passage): RedirectResponse
+    {
+        $this->assertNotFinalised($grade_passage);
+        $data = $request->validate([
+            'candidate_ids' => ['required', 'array', 'min:1'],
+            'candidate_ids.*' => ['integer'],
+            'resultat' => ['required', Rule::in(['ADMIS', 'AJOURNE'])],
+        ], ['candidate_ids.required' => __('messages.grade_passages.batch_none')]);
+
+        $selected = $this->onlyOwnSalle($grade_passage->candidats()->whereIn('id', $data['candidate_ids']), $request->user())->get();
+        [$valid, $notValid] = $selected->partition(fn (GradePassageCandidate $c) => $c->statut === 'VALIDE');
+        $valid->each->update(['resultat' => $data['resultat']]);
+
+        $message = __($data['resultat'] === 'ADMIS' ? 'messages.grade_passages.batch_admitted' : 'messages.grade_passages.batch_failed', ['count' => $valid->count()]);
+        $redirect = back()->with('success', $message);
+
+        return $notValid->isEmpty() ? $redirect
+            : $redirect->with('warning', __('messages.grade_passages.batch_skipped', ['count' => $notValid->count()]));
+    }
+
+    /**
+     * Clôture : les disciples admis passent au grade visé (date de la session, inscrite dans
+     * l'historique des grades et donc sur la carte de licence). Jamais de rétrogradation.
+     */
     public function finalize(GradePassageSession $grade_passage): RedirectResponse
     {
-        $this->guardScope($grade_passage);
-        $grade_passage->update(['finalisee' => true]);
+        $this->assertNotFinalised($grade_passage);
 
-        return back()->with('success', __('messages.grade_passages.finalized'));
+        $promoted = DB::transaction(function () use ($grade_passage) {
+            $count = 0;
+            $date = ($grade_passage->date_session ?? now())->toDateString();
+            $admis = $grade_passage->candidats()->where('resultat', 'ADMIS')->where('candidate_type', 'DISCIPLE')
+                ->whereNotNull('source_id')->whereNotNull('proposed_grade_id')->get();
+            $levels = Grade::whereIn('id', $admis->pluck('proposed_grade_id'))->pluck('niveau', 'id');
+
+            foreach ($admis as $candidate) {
+                $disciple = Disciple::with('grade:id,niveau')->find($candidate->source_id);
+                $target = $levels[$candidate->proposed_grade_id] ?? null;
+                if (!$disciple || $target === null || ($disciple->grade && $disciple->grade->niveau >= $target)) {
+                    continue;
+                }
+                $disciple->update(['grade_id' => $candidate->proposed_grade_id, 'date_obtention_grade' => $date]);
+                DiscipleGradeHistorique::updateOrCreate(
+                    ['disciple_id' => $disciple->id, 'grade_id' => $candidate->proposed_grade_id],
+                    ['date_obtention' => $date]
+                );
+                $count++;
+            }
+            $grade_passage->update(['finalisee' => true]);
+
+            return $count;
+        });
+
+        return back()->with('success', __('messages.grade_passages.finalized') . ' ' . __('messages.grade_passages.promoted', ['count' => $promoted]));
+    }
+
+    /**
+     * Rouvre une session finalisée (par exemple clôturée avant de faire passer les candidats) :
+     * on complète les résultats puis on finalise de nouveau, ce qui applique les grades.
+     */
+    public function reopen(GradePassageSession $grade_passage): RedirectResponse
+    {
+        $this->guardScope($grade_passage);
+        $grade_passage->update(['finalisee' => false]);
+
+        return redirect()->route('admin.grade-passages.examen', ['session' => $grade_passage->id])
+            ->with('success', __('messages.grade_passages.reopened'));
     }
 
     public function attestation(GradePassageSession $grade_passage, GradePassageCandidate $candidate)

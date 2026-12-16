@@ -196,6 +196,8 @@ Route::middleware('auth')->group(function () {
         Route::post('grade-passages/{grade_passage}/candidats/{candidate}/payer', [GradePassageSessionController::class, 'pay'])->name('grade-passages.candidats.pay');
         Route::post('grade-passages/{grade_passage}/candidats/{candidate}/evaluer', [GradePassageSessionController::class, 'evaluate'])->name('grade-passages.candidats.evaluate');
         Route::get('grade-passages/{grade_passage}/candidats/{candidate}/attestation', [GradePassageSessionController::class, 'attestation'])->name('grade-passages.candidats.attestation');
+        Route::post('grade-passages/{grade_passage}/decision', [GradePassageSessionController::class, 'decideBatch'])->name('grade-passages.decide');
+        Route::post('grade-passages/{grade_passage}/rouvrir', [GradePassageSessionController::class, 'reopen'])->name('grade-passages.reopen');
         Route::post('grade-passages/{grade_passage}/finaliser', [GradePassageSessionController::class, 'finalize'])->name('grade-passages.finalize');
         Route::resource('grade-passages', GradePassageSessionController::class);
 

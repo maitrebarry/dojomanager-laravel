@@ -137,6 +137,16 @@ apparaissent dans l'onglet Examen et peuvent être notées. Le résultat de l'ex
 (admis / ajourné) est distinct de la validation ; l'attestation est réservée aux
 admis. Un maître ne voit et ne soumet que les candidats de sa salle.
 
+**Admission groupée** : dans l'onglet Examen, on coche les candidats voulus (ou tous)
+et on les déclare **admis** (ou ajournés) en un clic, sans saisir de notes ; les notes
+déjà saisies sont gardées et les candidatures non validées ignorées. À la
+**finalisation**, chaque disciple admis passe automatiquement au grade visé, avec la
+date de la session dans son historique des grades (et donc sur sa carte de licence) ;
+jamais de rétrogradation. Une session finalisée ne peut plus être modifiée, sauf à
+la **rouvrir** (bouton « Rouvrir la session » de l'onglet Examen), par exemple si elle
+a été finalisée avant de faire passer les candidats : on complète les résultats, puis
+on finalise de nouveau, ce qui applique les grades.
+
 Voir aussi § 5.1 et 5.2 pour la voie alternative de mise à jour des grades, ajoutée
 dans cette version Laravel.
 

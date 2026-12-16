@@ -121,4 +121,57 @@ class GradePassageValidationTest extends TestCase
         ]);
         $this->assertSame(['PAYE', 'VALIDE'], [$session->candidats()->first()->statut_paiement, $session->candidats()->first()->statut]);
     }
+
+    public function test_checked_candidates_are_admitted_at_once_and_promoted_at_closure(): void
+    {
+        $session = $this->newSession(0);
+        $salle = $this->disciple->salle;
+        $neuvieme = Grade::create(['nom_grade' => '9e Keup', 'ceinture' => 'Blanche', 'type_grade' => 'KEUP', 'niveau' => 1, 'federation_id' => $this->federation->id]);
+        $this->disciple->update(['grade_id' => $neuvieme->id]);
+        $autre = Disciple::create(['prenom' => 'Moussa', 'nom' => 'KEITA', 'date_inscription' => now()->toDateString(), 'salle_id' => $salle->id, 'grade_id' => $neuvieme->id]);
+        $impaye = Disciple::create(['prenom' => 'Fanta', 'nom' => 'COULIBALY', 'date_inscription' => now()->toDateString(), 'salle_id' => $salle->id]);
+
+        $make = fn (Disciple $d, string $statut) => $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $d->id,
+            'nom' => $d->nom, 'prenom' => $d->prenom, 'salle_id' => $salle->id, 'salle_nom' => $salle->nom,
+            'proposed_grade_id' => $this->grade->id, 'proposed_grade_nom' => $this->grade->nom_grade,
+            'statut' => $statut, 'statut_paiement' => $statut === 'VALIDE' ? 'PAYE' : 'NON_PAYE']);
+        $a = $make($this->disciple, 'VALIDE');
+        $b = $make($autre, 'VALIDE');
+        $c = $make($impaye, 'EN_ATTENTE');
+
+        $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.examen', ['session' => $session->id]))
+            ->assertOk()->assertSee('Admettre les cochés');
+
+        // Admis d'un coup, sans notes ; la candidature non validée est ignorée.
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.decide', $session), ['candidate_ids' => [$a->id, $c->id], 'resultat' => 'ADMIS'])
+            ->assertSessionHas('success')->assertSessionHas('warning');
+        $this->assertSame('ADMIS', $a->fresh()->resultat);
+        $this->assertNull($a->fresh()->moyenne_generale);
+        $this->assertNull($c->fresh()->resultat);
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.decide', $session), ['candidate_ids' => [$b->id], 'resultat' => 'AJOURNE']);
+        $this->assertSame('AJOURNE', $b->fresh()->resultat);
+
+        // Tous évalués : la clôture est proposée ; l'admis passe au grade visé, avec la date de la session.
+        $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.examen', ['session' => $session->id]))->assertSee('Notation 2/2', false)->assertSee('Finaliser');
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertSessionHas('success');
+        $this->assertSame($this->grade->id, $this->disciple->fresh()->grade_id);
+        $this->assertTrue($this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)
+            ->whereDate('date_obtention', $session->date_session)->exists());
+        $this->assertSame($neuvieme->id, $autre->fresh()->grade_id);
+
+        // Session close : plus de décision ni de seconde clôture.
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.decide', $session), ['candidate_ids' => [$b->id], 'resultat' => 'ADMIS'])->assertStatus(422);
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertStatus(422);
+
+        // Finalisée trop tôt : on la rouvre, on fait passer le candidat oublié et on finalise de nouveau.
+        $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.examen', ['session' => $session->id]))->assertSee('Rouvrir la session');
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.reopen', $session))
+            ->assertRedirect(route('admin.grade-passages.examen', ['session' => $session->id]));
+        $this->assertFalse($session->fresh()->finalisee);
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.decide', $session), ['candidate_ids' => [$b->id], 'resultat' => 'ADMIS'])->assertSessionHas('success');
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertSessionHas('success');
+        $this->assertSame($this->grade->id, $autre->fresh()->grade_id);
+        $this->assertSame($this->grade->id, $this->disciple->fresh()->grade_id);   // déjà promu : inchangé
+        $this->assertSame(1, $this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)->count());
+    }
 }

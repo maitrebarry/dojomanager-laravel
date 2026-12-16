@@ -61,6 +61,13 @@
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <span class="badge bg-light text-dark">{{ __('messages.grade_passages.exam_progress', ['done' => $completion['evaluated'], 'total' => $completion['total']]) }}</span>
             @if($pending)<span class="badge bg-warning text-dark" title="{{ __('messages.grade_passages.auto_validated') }}"><i class="fas fa-hourglass-half me-1"></i>{{ __('messages.grade_passages.exam_pending', ['count' => $pending]) }}</span>@endif
+            @if($canManage && $session->finalisee)
+                <span class="badge bg-secondary"><i class="fas fa-lock me-1"></i>{{ __('messages.grade_passages.finalized_badge') }}</span>
+                <form action="{{ route('admin.grade-passages.reopen', $session) }}" method="POST" class="d-inline m-0" onsubmit="return dojoConfirmAction(this, @json(__('messages.grade_passages.reopen_confirm')));">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-warning"><i class="fas fa-lock-open me-1"></i> {{ __('messages.grade_passages.reopen') }}</button>
+                </form>
+            @endif
             @if($canManage && !$session->finalisee && $completion['complete'])
                 <span class="badge bg-success">{{ __('messages.grade_passages.exam_all_done') }}</span>
                 <form action="{{ route('admin.grade-passages.finalize', $session) }}" method="POST" class="d-inline m-0" onsubmit="return dojoConfirmAction(this, @json(__('messages.grade_passages.finalize_confirm')));">
@@ -70,10 +77,24 @@
             @endif
         </div>
     </div>
+    @php $canDecide = $canManage && !$session->finalisee && $candidates->isNotEmpty(); @endphp
+    @if($canDecide)
+        {{-- Décision groupée : admettre (ou ajourner) les candidats cochés sans saisir leurs notes. --}}
+        <form id="batch-decision" method="POST" action="{{ route('admin.grade-passages.decide', $session) }}"
+              class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-light">
+            @csrf
+            <span class="small text-muted me-auto"><i class="fas fa-check-double me-1"></i>{{ __('messages.grade_passages.batch_help') }} <strong class="js-batch-count">0</strong></span>
+            <button type="submit" name="resultat" value="ADMIS" class="btn btn-sm btn-success js-batch-btn" disabled
+                    onclick="return confirm(@js(__('messages.grade_passages.batch_admit_confirm')))"><i class="fas fa-user-check me-1"></i> {{ __('messages.grade_passages.batch_admit') }}</button>
+            <button type="submit" name="resultat" value="AJOURNE" class="btn btn-sm btn-outline-danger js-batch-btn" disabled
+                    onclick="return confirm(@js(__('messages.grade_passages.batch_fail_confirm')))"><i class="fas fa-user-xmark me-1"></i> {{ __('messages.grade_passages.batch_fail') }}</button>
+        </form>
+    @endif
     <div class="table-responsive">
         <table class="table table-bordered align-middle mb-0">
             <thead class="table-light">
                 <tr>
+                    @if($canDecide)<th class="text-center" style="width: 36px;"><input type="checkbox" class="form-check-input js-batch-all" title="{{ __('messages.grade_passages.batch_all') }}"></th>@endif
                     <th>{{ __('messages.grade_passages.candidate') }}</th>
                     <th class="text-center">{{ __('messages.grade_passages.exam_note_forme') }}</th>
                     <th class="text-center">{{ __('messages.grade_passages.exam_note_mvt') }}</th>
@@ -89,6 +110,7 @@
                 @forelse($candidates as $c)
                     @php $disabled = $session->finalisee || !$canManage; @endphp
                     <tr class="js-note-row" data-url="{{ route('admin.grade-passages.candidats.notes', [$session, $c]) }}">
+                        @if($canDecide)<td class="text-center"><input type="checkbox" name="candidate_ids[]" value="{{ $c->id }}" form="batch-decision" class="form-check-input js-batch-item"></td>@endif
                         <td>
                             <div class="fw-semibold">{{ $c->prenom }} {{ $c->nom }}</div>
                             <div class="small text-muted">{{ $c->salle_nom ?: '-' }} • {{ $c->current_grade_nom ?? '-' }} <i class="fas fa-arrow-right mx-1"></i> {{ $c->proposed_grade_nom ?? '-' }}</div>
@@ -111,7 +133,7 @@
                         <td class="text-center"><span class="js-note-status small text-muted">—</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="text-center text-muted py-4">{{ __('messages.grade_passages.no_exam_candidate') }}</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted py-4">{{ __('messages.grade_passages.no_exam_candidate') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -123,6 +145,18 @@
 @section('js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Cases à cocher de la décision groupée.
+    var items = Array.prototype.slice.call(document.querySelectorAll('.js-batch-item'));
+    var all = document.querySelector('.js-batch-all');
+    function refreshBatch() {
+        var n = items.filter(function (i) { return i.checked; }).length;
+        document.querySelectorAll('.js-batch-count').forEach(function (el) { el.textContent = n; });
+        document.querySelectorAll('.js-batch-btn').forEach(function (b) { b.disabled = n === 0; });
+        if (all) { all.checked = n > 0 && n === items.length; all.indeterminate = n > 0 && n < items.length; }
+    }
+    items.forEach(function (i) { i.addEventListener('change', refreshBatch); });
+    if (all) all.addEventListener('change', function () { items.forEach(function (i) { i.checked = all.checked; }); refreshBatch(); });
+
     var token = "{{ csrf_token() }}";
     var bareme = {{ $bareme ?? 20 }};
     var L = {
