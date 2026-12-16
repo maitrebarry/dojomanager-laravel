@@ -125,7 +125,7 @@
                                     <a href="{{ route('admin.grade-passages.candidats.attestation', [$session, $c]) }}" class="btn btn-outline-dark" title="{{ __('messages.grade_passages.attestation') }}"><i class="fas fa-award"></i></a>
                                 @endif
                                 @if(!$session->finalisee && Auth::user() && (Auth::user()->isSuperAdmin() || Auth::user()->hasPermission('PASSAGEGRADES_MANAGE')))
-                                    <form action="{{ route('admin.grade-passages.candidats.remove', [$session, $c]) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('messages.grade_passages.remove_confirm') }}');">
+                                    <form action="{{ route('admin.grade-passages.candidats.remove', [$session, $c]) }}" method="POST" class="d-inline" onsubmit="return dojoConfirmDelete(this, @js(__('messages.grade_passages.remove_confirm')))">
                                         @csrf @method('DELETE')
                                         <button type="submit" class="btn btn-outline-danger" title="{{ __('messages.delete') }}"><i class="fas fa-trash"></i></button>
                                     </form>

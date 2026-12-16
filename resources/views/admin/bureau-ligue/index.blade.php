@@ -78,7 +78,7 @@
                                     @if($canManage)
                                         <td class="text-end">
                                             @if(!$inactive && $m->id !== auth()->id())
-                                                <form method="POST" action="{{ route('admin.bureau-ligue.destroy', $m) }}" onsubmit="return confirm(@js(__('messages.bureau_ligue.remove_confirm', ['name' => $m->name])))">
+                                                <form method="POST" action="{{ route('admin.bureau-ligue.destroy', $m) }}" onsubmit="return dojoConfirmDelete(this, @js(__('messages.bureau_ligue.remove_confirm', ['name' => $m->name])))">
                                                     @csrf @method('DELETE')
                                                     <button class="btn btn-sm btn-link text-danger p-0" title="{{ __('messages.bureau_ligue.remove') }}"><i class="fas fa-user-slash"></i></button>
                                                 </form>

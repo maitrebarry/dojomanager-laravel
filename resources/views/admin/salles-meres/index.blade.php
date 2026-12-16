@@ -42,7 +42,7 @@
             @if($mere->salleMere)<small class="text-muted">{{ __('messages.salles.derives_from', ['mere' => $mere->salleMere->nom]) }}</small>@endif
             <span class="ms-auto small text-muted">{{ __('messages.salles_meres.totals', ['salles' => $mere->affiliees->count(), 'disciples' => $mere->total_disciples]) }}</span>
             @if($canEdit && $mere->affiliees->isEmpty())
-                <form method="POST" action="{{ route('admin.salles-meres.undesignate', $mere) }}" onsubmit="return confirm(@js(__('messages.salles_meres.undesignate_confirm', ['salle' => $mere->nom])))">
+                <form method="POST" action="{{ route('admin.salles-meres.undesignate', $mere) }}" onsubmit="return dojoConfirmAction(this, @js(__('messages.salles_meres.undesignate_confirm', ['salle' => $mere->nom])))">
                     @csrf @method('DELETE')
                     <button class="btn btn-sm btn-outline-secondary" title="{{ __('messages.salles_meres.undesignate') }}"><i class="fas fa-xmark"></i></button>
                 </form>
@@ -108,7 +108,7 @@
                                     <span class="fw-semibold">{{ $aff->nom }}</span>
                                     <small class="text-muted">{{ $aff->maitre_display_name ?: __('messages.salles_meres.no_responsable_short') }} · {{ trans_choice('messages.salles_meres.disciples', $aff->disciples_count, ['n' => $aff->disciples_count]) }}</small>
                                     @if($canEdit)
-                                        <form method="POST" action="{{ route('admin.salles-meres.detach', $aff) }}" class="ms-auto" onsubmit="return confirm(@js(__('messages.salles_meres.detach_confirm', ['salle' => $aff->nom, 'mere' => $mere->nom])))">
+                                        <form method="POST" action="{{ route('admin.salles-meres.detach', $aff) }}" class="ms-auto" onsubmit="return dojoConfirmAction(this, @js(__('messages.salles_meres.detach_confirm', ['salle' => $aff->nom, 'mere' => $mere->nom])))">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-link text-danger p-0" title="{{ __('messages.salles_meres.detach') }}"><i class="fas fa-link-slash"></i></button>
                                         </form>

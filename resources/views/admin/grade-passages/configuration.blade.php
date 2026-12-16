@@ -195,7 +195,7 @@
                                     <td>{{ $t->tarif_label }}@if($t->grade) <span class="text-muted small">({{ $t->grade->nom_grade }})</span>@elseif($t->ceinture_keys) <span class="text-muted small">({{ $t->ceinture_keys }})</span>@endif</td>
                                     <td class="text-end fw-semibold">{{ number_format($t->montant, 0, ',', ' ') }}</td>
                                     <td class="text-end">
-                                        <form action="{{ route('admin.grade-passage-tariffs.destroy', $t) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('{{ __('messages.confirm_delete') }}');">
+                                        <form action="{{ route('admin.grade-passage-tariffs.destroy', $t) }}" method="POST" class="d-inline m-0" onsubmit="return dojoConfirmDelete(this, @js(__('messages.confirm_delete')))">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
                                         </form>

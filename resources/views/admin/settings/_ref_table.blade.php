@@ -27,7 +27,7 @@
                         <a href="{{ $row['edit'] }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit"></i></a>
                     @endif
                     @if($row['delete'])
-                        <form action="{{ $row['delete'] }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('messages.delete_warning') }}');">
+                        <form action="{{ $row['delete'] }}" method="POST" class="d-inline" onsubmit="return dojoConfirmDelete(this, @js(__('messages.delete_warning')))">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
                         </form>

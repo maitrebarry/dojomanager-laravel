@@ -71,7 +71,7 @@
                                 <div class="small text-danger mt-1">
                                     <i class="fas fa-clone me-1"></i>{{ __('messages.ceintures_noires.already_disciple', ['name' => $cn->match['name'], 'salle' => $cn->match['salle'] ?? '-', 'grade' => $cn->match['grade'] ?? '-']) }}
                                     @if($canUpdate)
-                                        <form method="POST" action="{{ route('admin.ceintures-noires.merge', $cn->id) }}" class="d-inline" onsubmit="return confirm(@js(__('messages.ceintures_noires.merge_confirm', ['name' => $cn->match['name']])))">
+                                        <form method="POST" action="{{ route('admin.ceintures-noires.merge', $cn->id) }}" class="d-inline" onsubmit="return dojoConfirmAction(this, @js(__('messages.ceintures_noires.merge_confirm', ['name' => $cn->match['name']])))">
                                             @csrf
                                             <input type="hidden" name="disciple_id" value="{{ $cn->match['id'] }}">
                                             <button class="btn btn-sm btn-danger py-0 ms-1"><i class="fas fa-code-merge me-1"></i>{{ __('messages.ceintures_noires.merge') }}</button>

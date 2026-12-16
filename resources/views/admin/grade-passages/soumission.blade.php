@@ -219,7 +219,7 @@
                                     <button type="button" class="btn btn-sm btn-outline-success btn-pay" data-id="{{ $c->id }}" data-name="{{ $c->prenom }} {{ $c->nom }}" data-reste="{{ $c->resteAPayer() }}"><i class="fas fa-hand-holding-dollar me-1"></i>{{ __('messages.cotisations.pay') }}</button>
                                 @endif
                                 @if($canManage && !$session->finalisee)
-                                    <form action="{{ route('admin.grade-passages.candidats.remove', [$session, $c]) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('{{ __('messages.grade_passages.remove_confirm') }}');">
+                                    <form action="{{ route('admin.grade-passages.candidats.remove', [$session, $c]) }}" method="POST" class="d-inline m-0" onsubmit="return dojoConfirmDelete(this, @js(__('messages.grade_passages.remove_confirm')))">
                                         @csrf @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ __('messages.grade_passages.remove') }}"><i class="fas fa-trash"></i></button>
                                     </form>

@@ -199,7 +199,7 @@
                         <td class="text-end">{{ $fmt($r->total) }} FCFA</td>
                         <td class="text-end text-nowrap">
                             <a href="{{ route('admin.licences-regionales.receipt', $r->reference) }}" target="_blank" class="btn btn-sm btn-outline-success" title="PDF"><i class="fas fa-file-pdf"></i></a>
-                            <form method="POST" action="{{ route('admin.licences-regionales.destroy', $r->reference) }}" class="d-inline" onsubmit="return confirm(@js(__('messages.licences_regionales.cancel_confirm', ['reference' => $r->reference, 'count' => $r->nombre])))">
+                            <form method="POST" action="{{ route('admin.licences-regionales.destroy', $r->reference) }}" class="d-inline" onsubmit="return dojoConfirmDelete(this, @js(__('messages.licences_regionales.cancel_confirm', ['reference' => $r->reference, 'count' => $r->nombre])))">
                                 @csrf @method('DELETE')
                                 <button class="btn btn-sm btn-outline-danger" title="{{ __('messages.licences_regionales.cancel') }}"><i class="fas fa-ban"></i></button>
                             </form>
@@ -231,9 +231,10 @@ document.addEventListener('DOMContentLoaded', function () {
         refresh();
     });
     document.getElementById('payForm').addEventListener('submit', function (e) {
+        e.preventDefault();
         var n = checks.filter(function (c) { return c.checked; }).length;
         var msg = @js(__('messages.licences_regionales.pay_confirm')).replace(':count', n).replace(':total', new Intl.NumberFormat('fr-FR').format(n * tarif));
-        if (!confirm(msg)) { e.preventDefault(); }
+        dojoConfirmAction(this, msg);
     });
     refresh();
 

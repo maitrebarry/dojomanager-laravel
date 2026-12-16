@@ -58,7 +58,7 @@
                                 <button class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i> {{ __('messages.save') }}</button>
                             </form>
                             @if($images[$type])
-                                <form method="POST" action="{{ route('admin.licences-regionales.signatures.destroy', $type) }}" class="mt-2" onsubmit="return confirm(@js(__('messages.licence_signatures.remove_confirm')))">
+                                <form method="POST" action="{{ route('admin.licences-regionales.signatures.destroy', $type) }}" class="mt-2" onsubmit="return dojoConfirmDelete(this, @js(__('messages.licence_signatures.remove_confirm')))">
                                     @csrf @method('DELETE')
                                     <input type="hidden" name="ligue" value="{{ $ligue->id }}">
                                     <button class="btn btn-sm btn-link text-danger p-0"><i class="fas fa-trash me-1"></i>{{ __('messages.licence_signatures.remove') }}</button>

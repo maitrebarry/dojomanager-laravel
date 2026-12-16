@@ -56,7 +56,7 @@
                                     </a>
                                 @endif
                                 @if(Auth::user()->isSuperAdmin() || Auth::user()->hasPermission('UTILISATEUR_DELETE'))
-                                    <form action="{{ route('admin.users.destroy', $user) }}" method="POST" onsubmit="return confirm(@json(__('messages.users.delete_confirm')))">
+                                    <form action="{{ route('admin.users.destroy', $user) }}" method="POST" onsubmit="return dojoConfirmDelete(this, @json(__('messages.users.delete_confirm')))">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-outline-danger" title="{{ __('messages.delete') }}">

@@ -114,11 +114,12 @@
         <form id="batch-decision" method="POST" action="{{ route('admin.grade-passages.decide', $session) }}"
               class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-light">
             @csrf
+            <input type="hidden" name="resultat" value="">
             <span class="small text-muted me-auto"><i class="fas fa-check-double me-1"></i>{{ __('messages.grade_passages.batch_help') }} <strong class="js-batch-count">0</strong></span>
-            <button type="submit" name="resultat" value="ADMIS" class="btn btn-sm btn-success js-batch-btn" disabled
-                    onclick="return confirm(@js(__('messages.grade_passages.batch_admit_confirm')))"><i class="fas fa-user-check me-1"></i> {{ __('messages.grade_passages.batch_admit') }}</button>
-            <button type="submit" name="resultat" value="AJOURNE" class="btn btn-sm btn-outline-danger js-batch-btn" disabled
-                    onclick="return confirm(@js(__('messages.grade_passages.batch_fail_confirm')))"><i class="fas fa-user-xmark me-1"></i> {{ __('messages.grade_passages.batch_fail') }}</button>
+            <button type="button" class="btn btn-sm btn-success js-batch-btn" disabled
+                    onclick="this.form.resultat.value = 'ADMIS'; dojoConfirmAction(this.form, @js(__('messages.grade_passages.batch_admit_confirm')), @js(__('messages.grade_passages.batch_admit')))"><i class="fas fa-user-check me-1"></i> {{ __('messages.grade_passages.batch_admit') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-danger js-batch-btn" disabled
+                    onclick="this.form.resultat.value = 'AJOURNE'; dojoConfirmAction(this.form, @js(__('messages.grade_passages.batch_fail_confirm')), @js(__('messages.grade_passages.batch_fail')))"><i class="fas fa-user-xmark me-1"></i> {{ __('messages.grade_passages.batch_fail') }}</button>
         </form>
     @endif
     <div class="table-responsive">

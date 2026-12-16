@@ -21,7 +21,7 @@
             $best = $cluster->sortByDesc($score)->first();
         @endphp
         <form method="POST" action="{{ route('admin.pratiquants.doublons.merge') }}" class="card border-0 shadow-sm mb-3"
-              onsubmit="return confirm(@js(__('messages.doublons.confirm')))">
+              onsubmit="return dojoConfirmAction(this, @js(__('messages.doublons.confirm')))">
             @csrf
             <div class="card-header bg-white fw-semibold">
                 {{ $cluster->first()->prenom }} {{ mb_strtoupper($cluster->first()->nom) }}

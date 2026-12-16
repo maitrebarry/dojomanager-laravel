@@ -913,6 +913,8 @@
         document.addEventListener('submit', function (e) {
             var form = e.target;
             if (!form || form.tagName !== 'FORM' || form.dataset.noSpinner === '1') return;
+            // Envoi retenu (confirmation SweetAlert ouverte) : le bouton reste actif si l'on annule.
+            if (e.defaultPrevented) return;
             if ((form.getAttribute('action') || '').includes('/admin/users')) return;
 
             dojoShowButtonSpinner(e.submitter || form.querySelector('button[type="submit"], input[type="submit"]'));
