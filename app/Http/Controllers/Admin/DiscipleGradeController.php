@@ -85,13 +85,13 @@ class DiscipleGradeController extends Controller
     public static function sessionDates(Collection $discipleIds): array
     {
         return \App\Models\GradePassageCandidate::query()
-            ->join('grade_passage_sessions as s', 's.id', '=', 'grade_passage_candidates.session_id')
-            ->where('s.finalisee', true)->whereNotNull('s.date_session')
-            ->where('grade_passage_candidates.candidate_type', 'DISCIPLE')->where('grade_passage_candidates.resultat', 'ADMIS')
-            ->whereIn('grade_passage_candidates.source_id', $discipleIds)
-            ->orderBy('s.date_session')
-            ->get(['grade_passage_candidates.source_id', 'grade_passage_candidates.proposed_grade_id', 's.date_session'])
-            ->mapWithKeys(fn ($c) => [$c->source_id . '-' . $c->proposed_grade_id => substr((string) $c->date_session, 0, 10)])
+            ->whereHas('session', fn ($q) => $q->where('finalisee', true)->whereNotNull('date_session'))
+            ->where('candidate_type', 'DISCIPLE')->where('resultat', 'ADMIS')
+            ->whereIn('source_id', $discipleIds)
+            ->with('session')
+            ->get()
+            ->sortBy(fn ($c) => $c->session->date_session)
+            ->mapWithKeys(fn ($c) => [$c->source_id . '-' . $c->proposed_grade_id => $c->session->dateFor($c->proposed_grade_id)->toDateString()])
             ->all();
     }
 

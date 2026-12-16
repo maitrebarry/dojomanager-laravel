@@ -495,7 +495,6 @@ class GradePassageSessionController extends Controller
 
         $promoted = DB::transaction(function () use ($grade_passage) {
             $count = 0;
-            $date = ($grade_passage->date_session ?? now())->toDateString();
             $admis = $grade_passage->candidats()->where('resultat', 'ADMIS')->where('candidate_type', 'DISCIPLE')
                 ->whereNotNull('source_id')->whereNotNull('proposed_grade_id')->get();
             $levels = Grade::whereIn('id', $admis->pluck('proposed_grade_id'))->pluck('niveau', 'id');
@@ -507,13 +506,15 @@ class GradePassageSessionController extends Controller
                     continue;
                 }
                 $key = ['disciple_id' => $disciple->id, 'grade_id' => $candidate->proposed_grade_id];
+                // Session sur deux jours : la date du jour où ce grade a été passé.
+                $date = ($grade_passage->dateFor($candidate->proposed_grade_id) ?? now())->toDateString();
                 if (!$disciple->grade || $disciple->grade->niveau < $target) {
                     $from = $disciple->grade_id;
                     $disciple->update(['grade_id' => $candidate->proposed_grade_id, 'date_obtention_grade' => $date]);
                     DiscipleGradeHistorique::updateOrCreate($key, ['date_obtention' => $date]);
                     \App\Support\GradeGovernance::log($disciple, $from, $candidate->proposed_grade_id, 'PASSATION', request()->user(), [
                         'session_id' => $grade_passage->id,
-                        'details' => trim(($grade_passage->lieu ?? '') . ' ' . ($grade_passage->date_session?->format('d/m/Y') ?? '')),
+                        'details' => trim(($grade_passage->lieu ?? '') . ' ' . \Illuminate\Support\Carbon::parse($date)->format('d/m/Y')),
                     ]);
                     $count++;
                     continue;
@@ -774,6 +775,7 @@ class GradePassageSessionController extends Controller
         return [
             'federations' => Federation::visibleTo(request()->user())->orderBy('nom')->get(['id', 'nom']),
             'ligues' => Ligue::visibleTo(request()->user())->orderBy('nom')->get(['id', 'nom']),
+            'jour2Grades' => Grade::visibleTo(request()->user())->orderBy('type_grade')->orderBy('niveau')->get(['id', 'nom_grade', 'type_grade', 'niveau']),
         ];
     }
 
@@ -781,6 +783,8 @@ class GradePassageSessionController extends Controller
     {
         return $request->validate([
             'date_session' => ['required', 'date'],
+            'date_session_2' => ['nullable', 'date', 'after:date_session', 'required_with:jour2_grade_id'],
+            'jour2_grade_id' => ['nullable', 'integer', 'exists:grades,id', 'required_with:date_session_2'],
             'lieu' => ['required', 'string', 'max:180'],
             'type_grade' => ['required', Rule::in(['KEUP', 'DAN'])],
             'frais_participation' => ['nullable', 'numeric', 'min:0'],

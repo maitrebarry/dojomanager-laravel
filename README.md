@@ -436,10 +436,16 @@ journal. Le bouton n'apparaît que si le disciple est encore à ce grade.
 Sur « Mise à jour des grades », aucun disciple n'est coché d'office. « Appliquer »
 demande une confirmation qui rappelle le nombre de disciples, le grade visé et la date.
 
+**Passation sur deux jours.** Dans « Modifier » une session, renseigner le
+« Second jour » et le grade visé à partir duquel on passe ce jour-là. Exemple : 9e
+à 6e Keup le premier jour, les autres à partir du 5e Keup le lendemain. À la
+clôture, chaque admis reçoit la date de **son** jour : historique, licence et
+attestation. La liste et l'examen affichent « 28/06/2026 et 29/06/2026 ».
+
 **Date d'obtention.** Le champ « Obtenu le » de « Mise à jour des grades » est rempli
 avec la date du jour et peut être changé ; une date future est refusée. Pour un
 disciple admis à une passation clôturée, c'est toujours la **date de la session**
-qui est inscrite. La clôture d'une session inscrit aussi sa date pour les disciples
+qui est inscrite (celle de son jour si la session dure deux jours). La clôture d'une session inscrit aussi sa date pour les disciples
 déjà montés à la main. Pour réparer les dates déjà enregistrées avec la date du jour :
 
 ```bash

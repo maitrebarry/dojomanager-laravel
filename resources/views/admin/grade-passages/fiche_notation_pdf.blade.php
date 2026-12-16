@@ -43,7 +43,7 @@
                 <td>
                     <div class="title">FICHE DE NOTATION — PASSAGE DE GRADES</div>
                     <div style="margin-top: 3px; font-size: 12px;">
-                        <strong>Date :</strong> @if($session?->date_session){{ $session->date_session->format('d/m/Y') }}@else<span class="line" style="min-width: 90px;"></span>@endif
+                        <strong>Date :</strong> @if($session?->date_session){{ $session->datesLabel() }}@else<span class="line" style="min-width: 90px;"></span>@endif
                         &nbsp; <strong>Lieu :</strong> @if($session?->lieu){{ $session->lieu }}@else<span class="line" style="min-width: 170px;"></span>@endif
                         &nbsp; <strong>Grades :</strong> @if($type){{ $type }}@else<span class="check"></span>KEUP <span class="check"></span>DAN @endif
                     </div>

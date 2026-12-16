@@ -247,4 +247,30 @@ class GradePassageValidationTest extends TestCase
         $this->assertTrue($this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)
             ->whereDate('date_obtention', $session->date_session)->exists());   // mais la date du 8e Keup est connue
     }
+
+    public function test_two_day_session_dates_each_grade_with_its_day(): void
+    {
+        // Jour 1 : 28/06 jusqu'au 7e Keup ; jour 2 : 29/06 à partir du 6e Keup.
+        $sixieme = Grade::create(['nom_grade' => '6e Keup', 'ceinture' => 'Verte', 'type_grade' => 'KEUP', 'niveau' => 4, 'federation_id' => $this->federation->id]);
+        $session = GradePassageSession::create(['date_session' => '2026-06-28', 'date_session_2' => '2026-06-29', 'jour2_grade_id' => $sixieme->id, 'lieu' => 'Ségou',
+            'type_grade' => 'KEUP', 'frais_participation' => 0, 'bareme' => 20, 'federation_id' => $this->federation->id, 'ligue_id' => $this->ligue->id]);
+        $salle = $this->disciple->salle;
+        $moussa = Disciple::create(['prenom' => 'Moussa', 'nom' => 'KONE', 'date_inscription' => now()->toDateString(), 'salle_id' => $salle->id]);
+        foreach ([[$this->disciple, $this->grade], [$moussa, $sixieme]] as [$d, $g]) {
+            $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $d->id, 'nom' => $d->nom, 'prenom' => $d->prenom,
+                'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $g->id, 'proposed_grade_nom' => $g->nom_grade,
+                'statut' => 'VALIDE', 'statut_paiement' => 'PAYE', 'resultat' => 'ADMIS']);
+        }
+        $this->assertSame('28/06/2026 et 29/06/2026', $session->datesLabel());
+
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertSessionHas('success');
+
+        $this->assertSame('2026-06-28', $this->disciple->fresh()->date_obtention_grade->format('Y-m-d'));
+        $this->assertSame('2026-06-29', $moussa->fresh()->date_obtention_grade->format('Y-m-d'));
+        $this->assertTrue($moussa->gradeHistoriques()->where('grade_id', $sixieme->id)->whereDate('date_obtention', '2026-06-29')->exists());
+
+        // Le second jour doit suivre le premier, et va avec son grade.
+        $this->actingAs($this->ligueUser)->put(route('admin.grade-passages.update', $session), ['date_session' => '2026-06-28', 'date_session_2' => '2026-06-27',
+            'lieu' => 'Ségou', 'type_grade' => 'KEUP', 'type_notation' => 'NOTE'])->assertSessionHasErrors(['date_session_2', 'jour2_grade_id']);
+    }
 }

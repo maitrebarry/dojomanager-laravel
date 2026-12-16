@@ -25,7 +25,7 @@
             <span class="name">{{ $candidate->fullName() }}</span><br><br>
             {{ __('messages.grade_passages.attestation_body') }}<br>
             <span class="grade">{{ $candidate->proposed_grade_nom }}</span><br><br>
-            {{ __('messages.grade_passages.session') }} : {{ $session->lieu }} — {{ $session->date_session?->format('d/m/Y') }}
+            {{ __('messages.grade_passages.session') }} : {{ $session->lieu }} — {{ $session->dateFor($candidate->proposed_grade_id)?->format('d/m/Y') }}
             @if($candidate->note_globale !== null)<br>{{ __('messages.grade_passages.global_note') }} : {{ $candidate->note_globale }}/100 @endif
         </div>
 

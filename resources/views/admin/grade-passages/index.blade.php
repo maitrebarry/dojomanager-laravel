@@ -33,7 +33,7 @@
             <tbody>
                 @forelse($sessions as $s)
                     <tr>
-                        <td class="fw-semibold">{{ $s->date_session?->format('d/m/Y') }}</td>
+                        <td class="fw-semibold">{{ $s->datesLabel() }}</td>
                         <td>{{ $s->lieu }}</td>
                         <td><span class="badge bg-{{ $s->type_grade === 'DAN' ? 'dark' : 'info' }}">{{ \App\Support\Discipline::gradeType($s->type_grade, $s->federation_id) }}</span></td>
                         <td class="text-end">{{ number_format($s->frais_participation, 0, ',', ' ') }}</td>

@@ -14,6 +14,20 @@
                 <label class="form-label">{{ __('messages.grade_passages.place') }} <span class="text-danger">*</span></label>
                 <input type="text" name="lieu" class="form-control" value="{{ old('lieu', $session->lieu) }}" required>
             </div>
+            <div class="col-md-4">
+                <label class="form-label">{{ __('messages.grade_passages.date_2') }}</label>
+                <input type="date" name="date_session_2" class="form-control" value="{{ old('date_session_2', optional($session->date_session_2)->format('Y-m-d')) }}">
+            </div>
+            <div class="col-md-8">
+                <label class="form-label">{{ __('messages.grade_passages.jour2_grade') }}</label>
+                <select name="jour2_grade_id" class="form-select">
+                    <option value="">—</option>
+                    @foreach($jour2Grades as $g)
+                        <option value="{{ $g->id }}" {{ (string) old('jour2_grade_id', $session->jour2_grade_id) === (string) $g->id ? 'selected' : '' }}>{{ $g->nom_grade }}</option>
+                    @endforeach
+                </select>
+                <div class="form-text">{{ __('messages.grade_passages.jour2_help') }}</div>
+            </div>
             <div class="col-md-3">
                 <label class="form-label">{{ __('messages.grades.type') }} <span class="text-danger">*</span></label>
                 <select name="type_grade" class="form-select" required>

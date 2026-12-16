@@ -928,6 +928,10 @@ return [
     ],
 
     'grade_passages' => [
+        'and' => 'et',
+        'date_2' => 'Second jour (facultatif)',
+        'jour2_grade' => 'Grade visé à partir duquel on passe le second jour',
+        'jour2_help' => 'Passation sur deux jours : par exemple 9e à 6e Keup le premier jour, puis les autres à partir du 5e Keup le lendemain. Chaque admis reçoit la date de son jour (licence, historique).',
         'batch_help' => 'Cochez les candidats à faire passer directement, sans saisir de notes. Cochés :',
         'batch_all' => 'Tout cocher',
         'batch_admit' => 'Admettre les cochés',
