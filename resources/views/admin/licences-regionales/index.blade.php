@@ -1,6 +1,7 @@
 @extends('layouts.admin')
 
 @section('actions')
+    <a href="{{ route('admin.licences-regionales.signatures') }}" class="btn btn-outline-dark shadow-sm"><i class="fas fa-signature me-1"></i> {{ __('messages.licence_signatures.menu') }}</a>
     <a href="{{ route('admin.pratiquants.doublons') }}" class="btn btn-outline-danger shadow-sm"><i class="fas fa-clone me-1"></i> {{ __('messages.doublons.menu') }}</a>
     <a href="{{ route('admin.pratiquants.index') }}" class="btn btn-outline-primary shadow-sm"><i class="fas fa-id-card me-1"></i> {{ __('messages.licences_regionales.to_cards') }}</a>
 @endsection

@@ -25,6 +25,9 @@ class Ligue extends Model
         'region',
         'active',
         'federation_id',
+        'signature_president',
+        'cachet',
+        'signature_dtn',
     ];
 
     protected $casts = [

@@ -43,6 +43,7 @@ class LicenceController extends Controller
 
     public function disciples(Request $request): View|\Illuminate\Http\RedirectResponse
     {
+        $this->ligueImages = []; // l'instance du contrôleur peut servir plusieurs requêtes
         $ids = $this->parseIds($request->query('ids'));
         $userIds = $this->parseIds($request->query('user_ids'));
         $manuelleIds = $this->parseIds($request->query('manuelle_ids'));
@@ -233,7 +234,7 @@ class LicenceController extends Controller
         $signerName = $signature?->master_name ?: ($salle?->maitre_display_name ?? '');
         $signerGrade = $signature?->master_grade ?: ($salle?->maitre_display_grade ?? '');
 
-        return [
+        return $this->withLigueSignatures([
             'nom' => $d->nom,
             'prenom' => $d->prenom,
             'full_name' => $d->full_name,
@@ -261,7 +262,7 @@ class LicenceController extends Controller
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
             'grade_rows' => $this->gradeRows($d, $federation, $signature?->signature_data, $signerName, $signerGrade),
-        ];
+        ], $role, $ligue, $d->grade?->niveau);
     }
 
     /**
@@ -269,23 +270,24 @@ class LicenceController extends Controller
      * fédération, dans l'ordre (niveau croissant), avec la date d'obtention et la
      * signature/nom/grade du maître dès qu'un DiscipleGradeHistorique existe.
      */
-    private function gradeRows(Disciple $d, $federation, ?string $signatureData, string $signerName, string $signerGrade): array
+    private function gradeRows(?Disciple $d, $federation, ?string $signatureData = null, string $signerName = '', string $signerGrade = ''): array
     {
         $keupGrades = $federation
             ? Grade::where('federation_id', $federation->id)
                 ->where('type_grade', 'KEUP')
                 ->orderBy('niveau')
-                ->get(['id', 'nom_grade'])
+                ->get(['id', 'nom_grade', 'niveau'])
             : collect();
 
-        $historyByGrade = $d->gradeHistoriques->keyBy('grade_id');
+        $historyByGrade = $d ? $d->gradeHistoriques->keyBy('grade_id') : collect();
 
         return $keupGrades->map(function (Grade $grade) use ($historyByGrade, $signatureData, $signerName, $signerGrade) {
             $entry = $historyByGrade->get($grade->id);
 
             return [
                 'label' => $grade->nom_grade,
-                'date' => $entry ? $entry->date_obtention->format('d/m/Y') : '',
+                'niveau' => (int) $grade->niveau,
+                'date' => $entry?->date_obtention ? $entry->date_obtention->format('d/m/Y') : '',
                 'signature' => $entry ? $signatureData : null,
                 'signer_name' => $entry ? $signerName : '',
                 'signer_grade' => $entry ? $signerGrade : '',
@@ -336,7 +338,7 @@ class LicenceController extends Controller
         [$prenom, $nom] = $this->splitName($u->name);
         [$birthDate, $birthPlace] = $this->splitBirth($u->date_naissance, $u->date_lieu_naissance);
 
-        return [
+        return $this->withLigueSignatures([
             'nom' => $nom,
             'prenom' => $prenom,
             'full_name' => $u->name,
@@ -358,7 +360,8 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-        ];
+            'grade_rows' => $this->gradeRows(null, $federation),
+        ], $role, $ligue, $u->grade?->niveau);
     }
 
     /** Prépare les données d'une carte pour une ceinture noire saisie manuellement. */
@@ -375,7 +378,7 @@ class LicenceController extends Controller
 
         [$birthDate, $birthPlace] = $this->splitBirth($m->date_naissance, $m->date_lieu_naissance);
 
-        return [
+        return $this->withLigueSignatures([
             'nom' => $m->nom,
             'prenom' => $m->prenom,
             'full_name' => $m->full_name,
@@ -397,6 +400,36 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
+            'grade_rows' => $this->gradeRows(null, $federation),
+        ], $role, $ligue, $m->grade?->niveau);
+    }
+
+    /** Images de la ligue (signature du président, cachet, signature du DTN), une lecture par ligue. */
+    private array $ligueImages = [];
+
+    /**
+     * Licence régionale : signature du président et cachet de la ligue (si téléversés) ; sur
+     * toute carte Kieup, signature du directeur technique de la ligue de la carte, apposée
+     * sur chaque grade jusqu'à celui du titulaire (grade_niveau).
+     */
+    private function withLigueSignatures(array $card, string $role, $ligue, $gradeNiveau): array
+    {
+        // Carte de salle (maître) : ni cachet ni signature du DTN.
+        $images = $ligue && $role !== 'maitre' ? ($this->ligueImages[$ligue->id] ??= [
+            'president' => $this->fileToDataUri($ligue->signature_president),
+            'cachet' => $this->fileToDataUri($ligue->cachet),
+            'dtn' => $this->fileToDataUri($ligue->signature_dtn),
+        ]) : ['president' => null, 'cachet' => null, 'dtn' => null];
+
+        $regional = $role === 'ligue';
+        if ($regional && $images['president']) {
+            $card['signature'] = $images['president'];
+        }
+
+        return $card + [
+            'cachet' => $regional ? $images['cachet'] : null,
+            'dtn_signature' => $images['dtn'],
+            'grade_niveau' => $gradeNiveau !== null ? (int) $gradeNiveau : null,
         ];
     }
 

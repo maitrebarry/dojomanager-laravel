@@ -2,6 +2,7 @@
 
 @section('actions')
     @if($ligue)
+        <a href="{{ route('admin.licences-regionales.signatures', ['ligue' => $ligue->id]) }}" class="btn btn-outline-dark shadow-sm"><i class="fas fa-signature me-1"></i> {{ __('messages.licence_signatures.menu') }}</a>
         <a href="{{ route('admin.pratiquants.photos', ['salle' => 'responsables']) }}" class="btn btn-light shadow-sm"><i class="fas fa-camera me-1"></i> {{ __('messages.bureau_ligue.photos') }}</a>
     @endif
 @endsection

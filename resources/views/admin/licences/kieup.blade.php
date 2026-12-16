@@ -76,7 +76,14 @@
             position: absolute; left: 7mm; right: 7mm; bottom: 4mm; height: 14mm; padding-top: 1.5mm;
             border-top: .35mm dotted #6b7280; text-align: center; font-size: 3mm; font-weight: 800; box-sizing: border-box;
         }
-        .president-line img { max-height: 8mm; max-width: 46mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
+        .president-line img.signature { position: relative; z-index: 2; max-height: 8mm; max-width: 46mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
+        /* Cachet de la ligue posé en travers de la signature, le fond blanc du scan s'efface (multiply). */
+        .president-line img.cachet {
+            position: absolute; right: 6mm; bottom: 0; width: 24mm; height: 24mm; object-fit: contain;
+            mix-blend-mode: multiply; opacity: .9; transform: rotate(-10deg); z-index: 1;
+        }
+        .grade-table .sign-cell { padding: 0 1mm; text-align: center; }
+        .grade-table .sign-cell img { max-height: 5.4mm; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; }
 
         .motto-box { position: absolute; left: 10mm; top: 1mm; width: 66mm; font-size: 3.2mm; line-height: 1.15; font-weight: 800; text-align: center; }
         .motto-box h3 { margin: 0 0 1mm; text-align: center; font-size: 4mm; }
@@ -104,9 +111,20 @@
     $logoSrc = file_exists($logoPath) ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath)) : null;
     // Grades du livret : liste historique en taekwondo ; ailleurs, les grades de couleur de la fédération.
     $legacyRows = ['9ème KIEUP','8ème KIEUP','7ème KIEUP','6ème KIEUP','5ème KIEUP','4ème KIEUP','3ème KIEUP','2ème KIEUP','1er KIEUP'];
-    $gradeRowsFor = fn ($c) => $c['discipline']['key'] === 'taekwondo'
-        ? $legacyRows
-        : (collect($c['grade_rows'] ?? [])->pluck('label')->filter()->values()->all() ?: array_fill(0, 9, ''));
+    // Chaque ligne : libellé, niveau (1 = 9e Kieup … 9 = 1er Kieup) et date d'obtention connue.
+    $gradeRowsFor = function ($c) use ($legacyRows) {
+        $rows = collect($c['grade_rows'] ?? []);
+        if ($c['discipline']['key'] === 'taekwondo') {
+            return collect($legacyRows)->map(fn ($label, $i) => [
+                'label' => $label, 'niveau' => $i + 1, 'date' => $rows->firstWhere('niveau', $i + 1)['date'] ?? '',
+            ])->all();
+        }
+
+        return $rows->filter(fn ($r) => filled($r['label']))->values()->all()
+            ?: array_fill(0, 9, ['label' => '', 'niveau' => null, 'date' => '']);
+    };
+    // Signature du DTN sur chaque grade jusqu'à celui du titulaire.
+    $signedRow = fn ($c, $row) => !empty($c['dtn_signature']) && !empty($c['grade_niveau']) && $row['niveau'] && $row['niveau'] <= $c['grade_niveau'];
     $pairs = collect($cards)->chunk(2);
 @endphp
 <body>
@@ -159,15 +177,16 @@
                             <tbody>
                                 @foreach($gradeRowsFor($c) as $row)
                                     <tr>
-                                        <td>{{ $row }}<br>le</td>
-                                        <td>@if($c['grade'] === $row) {{ $c['birth_date'] }} @endif</td>
-                                        <td></td>
+                                        <td>{{ $row['label'] }}<br>le</td>
+                                        <td>{{ $row['date'] }}</td>
+                                        <td class="sign-cell">@if($signedRow($c, $row))<img src="{{ $c['dtn_signature'] }}" alt="Signature du DTN">@endif</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                         <div class="president-line">
-                            @if(!empty($c['signature']))<img src="{{ $c['signature'] }}" alt="Signature">@endif
+                            @if(!empty($c['cachet']))<img class="cachet" src="{{ $c['cachet'] }}" alt="Cachet">@endif
+                            @if(!empty($c['signature']))<img class="signature" src="{{ $c['signature'] }}" alt="Signature">@endif
                             {{ mb_strtoupper($c['signer']) }}
                         </div>
                     </div>

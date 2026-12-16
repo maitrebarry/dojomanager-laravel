@@ -87,6 +87,9 @@ Route::middleware('auth')->group(function () {
         Route::get('licences-regionales', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'index'])->name('licences-regionales.index');
         Route::post('licences-regionales/tarif', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'saveTarif'])->name('licences-regionales.tarif');
         Route::post('licences-regionales/paiement', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'pay'])->name('licences-regionales.pay');
+        Route::get('licences-regionales/signatures', [\App\Http\Controllers\Admin\LigueSignatureController::class, 'index'])->name('licences-regionales.signatures');
+        Route::post('licences-regionales/signatures', [\App\Http\Controllers\Admin\LigueSignatureController::class, 'store'])->name('licences-regionales.signatures.store');
+        Route::delete('licences-regionales/signatures/{type}', [\App\Http\Controllers\Admin\LigueSignatureController::class, 'destroy'])->name('licences-regionales.signatures.destroy');
         Route::get('licences-regionales/recus/{reference}', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'receipt'])->name('licences-regionales.receipt');
         Route::delete('licences-regionales/recus/{reference}', [\App\Http\Controllers\Admin\LicenceRegionaleController::class, 'destroy'])->name('licences-regionales.destroy');
 

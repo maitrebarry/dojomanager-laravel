@@ -357,6 +357,23 @@ Dès qu'une salle est désignée, son maître voit l'espace « Mes salles affili
 La migration `2026_12_13_000002` désigne comme mères les salles qui ont déjà des
 salles dérivées.
 
+### 5.15. Signatures et cachet de la licence régionale
+
+La page **Licences régionales → Signatures et cachet** est aussi accessible depuis
+**Bureau de la ligue**. On y enregistre une fois :
+
+- la **signature du président** de la ligue (image téléversée) ;
+- le **cachet** de la ligue (image téléversée, de préférence un PNG à fond
+  transparent) ;
+- la **signature du directeur technique** : une image téléversée, ou une signature
+  dessinée dans le cadre à la souris, au doigt ou au stylet.
+
+Sur chaque licence régionale imprimée, la signature du président et le cachet
+figurent au bas de la carte. La signature du DTN est apposée dans le tableau des
+grades, sur chaque grade **jusqu'au grade actuel du titulaire** : un 7e Keup est signé
+aux 9e, 8e et 7e Keup, une ceinture noire sur tout le tableau. La colonne « Date
+d'obtention » reprend l'historique des grades du disciple.
+
 ## 6. Structure du projet
 
 ```text
