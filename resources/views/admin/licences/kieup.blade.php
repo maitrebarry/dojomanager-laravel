@@ -57,10 +57,18 @@
         .photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
         .identity-lines { position: absolute; left: 4mm; right: 3mm; top: 47mm; font-size: 2.9mm; line-height: 6mm; font-weight: 700; }
-        .identity-lines div { position: relative; min-height: 5.8mm; }
-        .identity-lines span { display: inline-block; min-width: 46mm; border-bottom: .35mm dotted #4b5563; vertical-align: baseline; font-weight: 800; }
-        .identity-lines .short { min-width: 18mm; }
-        .identity-lines .wide { min-width: 58mm; }
+        /* Une ligne par information : jamais de retour à la ligne qui ferait sortir « Tél » de la carte.
+           La valeur prend la place laissée par son libellé ; trop longue, seule sa fin est coupée (…). */
+        .identity-lines div { position: relative; min-height: 5.8mm; display: flex; align-items: baseline; white-space: nowrap; overflow: hidden; }
+        .identity-lines span {
+            display: block; flex: 0 1 auto; min-width: min(46mm, 100%); margin-left: 1mm;
+            border-bottom: .35mm dotted #4b5563; font-weight: 800; overflow: hidden; text-overflow: ellipsis;
+        }
+        .identity-lines .short { min-width: min(18mm, 100%); }
+        .identity-lines .wide { min-width: min(58mm, 100%); }
+        .identity-lines .tight { font-size: 2.35mm; }
+        .identity-lines .tighter { font-size: 2mm; }
+        .identity-lines .tightest { font-size: 1.7mm; }
 
         .grade-title { text-align: center; font-size: 6.8mm; line-height: 1; font-weight: 800; letter-spacing: .4mm; margin-bottom: 2.2mm; }
 
@@ -73,13 +81,17 @@
         .grade-table .sign { width: 38%; }
 
         .president-line {
-            position: absolute; left: 7mm; right: 7mm; bottom: 4mm; height: 14mm; padding-top: 1.5mm;
+            position: absolute; left: 7mm; right: 7mm; bottom: 3mm; height: 5mm; padding-top: 1mm;
             border-top: .35mm dotted #6b7280; text-align: center; font-size: 3mm; font-weight: 800; box-sizing: border-box;
         }
-        .president-line img.signature { position: relative; z-index: 2; max-height: 8mm; max-width: 46mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
+        /* La signature (parfois avec le sceau dans la même image) occupe l'espace libre sous le tableau. */
+        .president-line img.signature {
+            position: absolute; left: 50%; bottom: 5.5mm; transform: translateX(-50%); z-index: 2;
+            max-height: 17mm; max-width: 52mm; object-fit: contain; mix-blend-mode: multiply;
+        }
         /* Cachet de la ligue posé en travers de la signature, le fond blanc du scan s'efface (multiply). */
         .president-line img.cachet {
-            position: absolute; right: 6mm; bottom: 0; width: 24mm; height: 24mm; object-fit: contain;
+            position: absolute; right: 2mm; bottom: 3mm; width: 22mm; height: 22mm; object-fit: contain;
             mix-blend-mode: multiply; opacity: .9; transform: rotate(-10deg); z-index: 1;
         }
         .grade-table .sign-cell { padding: 0 1mm; text-align: center; }
@@ -126,6 +138,8 @@
     // Signature du DTN sur chaque grade jusqu'à celui du titulaire.
     $signedRow = fn ($c, $row) => !empty($c['dtn_signature']) && !empty($c['grade_niveau']) && $row['niveau'] && $row['niveau'] <= $c['grade_niveau'];
     $pairs = collect($cards)->chunk(2);
+    // Texte long : police resserrée pour tenir sur une ligne.
+    $fit = fn ($text, $tight, $tighter) => ($n = mb_strlen((string) $text)) > $tighter + 8 ? 'tightest' : ($n > $tighter ? 'tighter' : ($n > $tight ? 'tight' : ''));
 @endphp
 <body>
     <div class="toolbar">
@@ -156,10 +170,10 @@
                             <div>Nom : <span>{{ mb_strtoupper($c['nom']) }}</span></div>
                             <div>Prénom : <span>{{ $c['prenom'] }}</span></div>
                             <div>Date et lieu de naissance : <span class="short">{{ $c['birth_date'] }}</span></div>
-                            <div>à <span class="wide">{{ $c['birth_place'] }}</span></div>
-                            <div>Ligue de : <span>{{ $c['ligue'] }}</span></div>
-                            <div>Club : <span class="short">{{ $c['salle'] }}</span> Salle : <span class="short">{{ $c['salle'] }}</span></div>
-                            <div>Domicile : <span>{{ $c['adresse'] }}</span></div>
+                            <div>à <span class="wide {{ $fit($c['birth_place'], 30, 46) }}">{{ $c['birth_place'] }}</span></div>
+                            <div>Ligue : <span class="{{ $fit($c['ligue'], 26, 44) }}">{{ $c['ligue'] }}</span></div>
+                            <div>Club / Salle : <span class="{{ $fit($c['salle'], 24, 40) }}">{{ $c['salle'] }}</span></div>
+                            <div>Domicile : <span class="{{ $fit($c['adresse'], 28, 44) }}">{{ $c['adresse'] }}</span></div>
                             <div>N° Mle : <span>{{ $c['reference'] }}</span></div>
                             <div>Tél : <span>{{ $c['phone'] }}</span></div>
                         </div>

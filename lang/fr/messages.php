@@ -1724,7 +1724,7 @@ return [
         'type_president' => 'Signature du président de la ligue',
         'type_cachet' => 'Cachet de la ligue',
         'type_dtn' => 'Signature du directeur technique (DTN)',
-        'help_president' => 'Image de la signature (PNG ou JPG), de préférence sur fond blanc ou transparent.',
+        'help_president' => 'Image de la signature (PNG ou JPG), sur fond blanc ou transparent. Une seule image avec la signature et le sceau ensemble convient aussi : laissez alors le cachet vide.',
         'help_cachet' => 'Scan ou photo du cachet, bien cadré. Un PNG à fond transparent donne le meilleur rendu.',
         'help_dtn' => 'Téléversez une image, ou signez directement dans le cadre (souris, doigt ou stylet).',
         'or_draw' => '— ou signez ci-dessous —',
