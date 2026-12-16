@@ -159,6 +159,25 @@ class GradePassageValidationTest extends TestCase
             ->whereDate('date_obtention', $session->date_session)->exists());
         $this->assertSame($neuvieme->id, $autre->fresh()->grade_id);
 
+        // La licence régionale suit : le nouveau grade porte la date de la session, signée par le DTN jusqu'à lui.
+        \App\Models\LicencePaiement::create(['reference' => 'LR-T', 'disciple_id' => $this->disciple->id, 'ligue_id' => $this->ligue->id,
+            'annee' => now()->year, 'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'montant' => 0, 'mode_paiement' => 'ESPECES', 'date_paiement' => now()->toDateString()]);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('ligues/dtn.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+        $this->ligue->update(['signature_dtn' => 'ligues/dtn.png']);
+        $card = $this->actingAs($this->ligueUser)->get(route('admin.licences.disciples', ['ids' => $this->disciple->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('<td>' . $session->date_session->format('d/m/Y') . '</td>', $card);
+        $this->assertSame(2, substr_count($card, 'alt="Signature du DTN"'));   // 9e et 8e Keup
+
+        // Licence de la salle (imprimée par le maître) : grade actuel et date d'obtention, avec sa signature.
+        $maitre = User::factory()->create(['role' => 'maitre', 'salle_id' => $salle->id, 'ligue_id' => $this->ligue->id, 'status' => 'active', 'is_active' => true]);
+        $maitre->grantPermissions(['DISCIPLE_READ']);
+        \App\Models\Signature::create(['user_id' => $maitre->id, 'role' => 'maitre', 'salle_id' => $salle->id, 'ligue_id' => $this->ligue->id,
+            'master_name' => 'Maître Test', 'signature_data' => 'data:image/png;base64,iVBORw0KGgo=']);
+        $planche = $this->actingAs($maitre)->get(route('admin.licences.disciples', ['ids' => $this->disciple->id]))->assertOk();
+        $planche->assertSee('<div><strong>Grade</strong><span>8e Keup</span></div>', false)
+            ->assertSeeInOrder(['<td>8e Keup</td>', '<td>' . $session->date_session->format('d/m/Y') . '</td>', 'Maître Test'], false);
+
         // Session close : plus de décision ni de seconde clôture.
         $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.decide', $session), ['candidate_ids' => [$b->id], 'resultat' => 'ADMIS'])->assertStatus(422);
         $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertStatus(422);
@@ -210,5 +229,22 @@ class GradePassageValidationTest extends TestCase
             ->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->actingAs($this->ligueUser)->get(route('admin.grade-passages.fiche-notation', ['session' => $session->id, 'salle' => $salleA->id]))
             ->assertOk();
+    }
+
+    public function test_closure_dates_the_grade_of_an_admitted_disciple_already_promoted_by_hand(): void
+    {
+        $session = $this->newSession(0);
+        $salle = $this->disciple->salle;
+        $septieme = Grade::create(['nom_grade' => '7e Keup', 'ceinture' => 'Orange', 'type_grade' => 'KEUP', 'niveau' => 3, 'federation_id' => $this->federation->id]);
+        $this->disciple->update(['grade_id' => $septieme->id]);   // monté à la main au-delà du grade visé (8e Keup)
+        $session->candidats()->create(['candidate_type' => 'DISCIPLE', 'source_id' => $this->disciple->id, 'nom' => 'DIARRA', 'prenom' => 'Awa',
+            'salle_id' => $salle->id, 'salle_nom' => $salle->nom, 'proposed_grade_id' => $this->grade->id, 'proposed_grade_nom' => $this->grade->nom_grade,
+            'statut' => 'VALIDE', 'statut_paiement' => 'PAYE', 'resultat' => 'ADMIS']);
+
+        $this->actingAs($this->ligueUser)->post(route('admin.grade-passages.finalize', $session))->assertSessionHas('success');
+
+        $this->assertSame($septieme->id, $this->disciple->fresh()->grade_id);   // pas de rétrogradation
+        $this->assertTrue($this->disciple->gradeHistoriques()->where('grade_id', $this->grade->id)
+            ->whereDate('date_obtention', $session->date_session)->exists());   // mais la date du 8e Keup est connue
     }
 }

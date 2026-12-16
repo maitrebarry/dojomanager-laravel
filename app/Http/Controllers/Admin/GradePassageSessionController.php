@@ -503,15 +503,19 @@ class GradePassageSessionController extends Controller
             foreach ($admis as $candidate) {
                 $disciple = Disciple::with('grade:id,niveau')->find($candidate->source_id);
                 $target = $levels[$candidate->proposed_grade_id] ?? null;
-                if (!$disciple || $target === null || ($disciple->grade && $disciple->grade->niveau >= $target)) {
+                if (!$disciple || $target === null) {
                     continue;
                 }
-                $disciple->update(['grade_id' => $candidate->proposed_grade_id, 'date_obtention_grade' => $date]);
-                DiscipleGradeHistorique::updateOrCreate(
-                    ['disciple_id' => $disciple->id, 'grade_id' => $candidate->proposed_grade_id],
-                    ['date_obtention' => $date]
-                );
-                $count++;
+                $key = ['disciple_id' => $disciple->id, 'grade_id' => $candidate->proposed_grade_id];
+                if (!$disciple->grade || $disciple->grade->niveau < $target) {
+                    $disciple->update(['grade_id' => $candidate->proposed_grade_id, 'date_obtention_grade' => $date]);
+                    DiscipleGradeHistorique::updateOrCreate($key, ['date_obtention' => $date]);
+                    $count++;
+                    continue;
+                }
+                // Déjà à ce grade (ou au-delà, mis à jour à la main) : pas de rétrogradation, mais la
+                // date de la session est inscrite pour ce grade s'il n'en avait pas, pour la licence.
+                DiscipleGradeHistorique::firstOrCreate($key, ['date_obtention' => $date]);
             }
             $grade_passage->update(['finalisee' => true]);
 
