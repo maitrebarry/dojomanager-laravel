@@ -44,8 +44,10 @@ class UserService
      * suivre automatiquement les nouvelles permissions créées via l'écran Permissions.
      */
     private const DEFAULT_EXCLUDED_PERMISSIONS = [
+        // Changer les grades / leurs dates : réservé aux présidents, ou donné explicitement par eux.
         'federation' => [
             'UTILISATEUR_DELETE', 'UTILISATEUR_ACTIVATION_READ', 'UTILISATEUR_ACTIVATE',
+            'GRADES_VALIDER', 'GRADES_DATES',
         ],
         'ligue' => [
             'UTILISATEUR_DELETE', 'UTILISATEUR_ACTIVATION_READ', 'UTILISATEUR_ACTIVATE',
@@ -53,6 +55,7 @@ class UserService
             // que la sienne : seules FÉDÉRATION_READ et LIGUE_READ/UPDATE restent.
             'FÉDÉRATION_CREATE', 'FÉDÉRATION_UPDATE', 'FÉDÉRATION_DELETE',
             'LIGUE_CREATE', 'LIGUE_DELETE',
+            'GRADES_VALIDER', 'GRADES_DATES',
         ],
     ];
 

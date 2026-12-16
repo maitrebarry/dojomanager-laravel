@@ -148,6 +148,10 @@ Route::middleware('auth')->group(function () {
         Route::post('disciples/grades', [DiscipleGradeController::class, 'apply'])->name('disciples.grades.apply');
         Route::post('disciples/grades/attestations', [DiscipleGradeController::class, 'attestationsSelection'])->name('disciples.grades.attestations.selection');
         Route::post('disciples/grades/candidats', [DiscipleGradeController::class, 'candidatesList'])->name('disciples.grades.candidates');
+        // Changements de grade : demandes des maîtres décidées par la ligue, et journal
+        Route::get('changements-grade', [\App\Http\Controllers\Admin\GradeChangeController::class, 'index'])->name('grade-changes.index');
+        Route::post('changements-grade/{demande}/accepter', [\App\Http\Controllers\Admin\GradeChangeController::class, 'accept'])->name('grade-changes.accept');
+        Route::post('changements-grade/{demande}/refuser', [\App\Http\Controllers\Admin\GradeChangeController::class, 'refuse'])->name('grade-changes.refuse');
         Route::get('disciples/{disciple}/grades-historique', [DiscipleGradeController::class, 'history'])->name('disciples.grades.history');
         Route::post('disciples/{disciple}/grades-historique', [DiscipleGradeController::class, 'saveHistory'])->name('disciples.grades.history.save');
         Route::get('disciples/{disciple}/attestation-grade', [DiscipleGradeController::class, 'attestation'])->name('disciples.grades.attestation');

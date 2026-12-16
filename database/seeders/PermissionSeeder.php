@@ -80,6 +80,8 @@ class PermissionSeeder extends Seeder
                 'GRADES_READ' => 'Lire des grades',
                 'GRADES_UPDATE' => 'Mettre à jour des grades',
                 'GRADES_DELETE' => 'Supprimer des grades',
+                'GRADES_VALIDER' => 'Valider les demandes de changement de grade des disciples (et changer un grade directement)',
+                'GRADES_DATES' => "Modifier les dates d'obtention des grades déjà atteints par les disciples",
             ],
             'Permissions' => [
                 'PERMISSION_ASSIGN' => 'Assigner des permissions aux utilisateurs',

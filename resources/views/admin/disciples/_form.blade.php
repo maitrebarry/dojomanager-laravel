@@ -62,14 +62,26 @@
                             @endforeach
                         </select>
                     </div>
+                    @php
+                        // Fiche verrouillée (licence payée) : grade par demande à la ligue, dates avec permission.
+                        $gradeLocked = $disciple->exists && !\App\Support\GradeGovernance::canChangeGrade(auth()->user(), $disciple);
+                        $dateLocked = $disciple->exists && !\App\Support\GradeGovernance::canEditDates(auth()->user(), $disciple);
+                    @endphp
                     <div class="col-md-6">
-                        <label class="form-label">{{ __('messages.grade') }}</label>
-                        <select name="grade_id" class="form-select">
+                        <label class="form-label">{{ __('messages.grade') }} @if($gradeLocked)<i class="fas fa-lock text-muted ms-1"></i>@endif</label>
+                        <select name="grade_id" class="form-select" @disabled($gradeLocked)>
                             <option value="">-</option>
                             @foreach($grades as $grade)
                                 <option value="{{ $grade->id }}" {{ (string) old('grade_id', $disciple->grade_id) === (string) $grade->id ? 'selected' : '' }}>{{ $grade->nom_grade }} ({{ $grade->ceinture }})</option>
                             @endforeach
                         </select>
+                        @if($gradeLocked)
+                            <div class="form-text"><i class="fas fa-lock me-1"></i>{{ __('messages.grade_governance.locked_form') }}
+                                @if(Route::has('admin.disciples.grades.index') && ((auth()->user()->role->value ?? auth()->user()->role) === 'maitre'))
+                                    <a href="{{ route('admin.disciples.grades.index', ['search' => $disciple->nom]) }}">{{ __('messages.grade_governance.go_request') }}</a>
+                                @endif
+                            </div>
+                        @endif
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">{{ __('messages.registration_date') }} <span class="text-danger">*</span></label>
@@ -77,7 +89,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">{{ __('messages.grade_date') }}</label>
-                        <input type="date" name="date_obtention_grade" class="form-control" value="{{ old('date_obtention_grade', optional($disciple->date_obtention_grade)->format('Y-m-d')) }}">
+                        <input type="date" name="date_obtention_grade" class="form-control" value="{{ old('date_obtention_grade', optional($disciple->date_obtention_grade)->format('Y-m-d')) }}" @disabled($dateLocked)>
                     </div>
                 </div>
             </div>

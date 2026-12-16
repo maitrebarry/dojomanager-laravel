@@ -136,7 +136,25 @@ class DiscipleController extends Controller
             ImageOrientation::fix(Storage::disk('public')->path($data['photo']));
         }
 
+        // Grade : fiche verrouillée (licence payée) → seulement par demande à la ligue.
+        $user = $request->user();
+        $gradeChanged = array_key_exists('grade_id', $data) && (int) ($data['grade_id'] ?? 0) !== (int) $disciple->grade_id;
+        $dateChanged = array_key_exists('date_obtention_grade', $data)
+            && ($data['date_obtention_grade'] ?: null) !== $disciple->date_obtention_grade?->format('Y-m-d');
+        $locked = \App\Support\GradeGovernance::isLocked($disciple);
+        if ($gradeChanged && !\App\Support\GradeGovernance::canChangeGrade($user, $disciple, $locked)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['grade_id' => __('messages.grade_governance.locked_form')]);
+        }
+        if ($dateChanged && !$gradeChanged && !\App\Support\GradeGovernance::canEditDates($user, $disciple, $locked)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['date_obtention_grade' => __('messages.grade_governance.dates_forbidden')]);
+        }
+        $from = $disciple->grade_id;
+
         $disciple->update($data);
+
+        if ($gradeChanged) {
+            \App\Support\GradeGovernance::log($disciple, $from, $disciple->grade_id, $locked ? 'DIRECT' : 'SAISIE', $user);
+        }
 
         return redirect()->route('admin.disciples.index')
             ->with('success', __('messages.disciples.updated'));

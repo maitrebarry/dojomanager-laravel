@@ -186,6 +186,13 @@ class PratiquantSaisieController extends Controller
                         && (int) substr($fields['date_naissance'], 0, 4) === $disciple->date_naissance->year) {
                         unset($fields['date_naissance']);
                     }
+                    // Fiche verrouillée (licence payée) : le grade ne change que par demande ou passation.
+                    $fromGrade = $disciple->grade_id;
+                    if (isset($fields['grade_id']) && (int) $fields['grade_id'] !== (int) $fromGrade
+                        && !\App\Support\GradeGovernance::canChangeGrade(request()->user(), $disciple)) {
+                        unset($fields['grade_id'], $fields['date_obtention_grade']);
+                        $errors[] = $label . ' (' . __('messages.grade_governance.locked_short') . ')';
+                    }
                     $disciple->fill($fields);
                     if ($disciple->isDirty(['prenom', 'nom', 'date_naissance'])
                         && DiscipleDuplicates::find($salle->id, $disciple->prenom, $disciple->nom, $disciple->date_naissance, $disciple->id)) {
@@ -198,7 +205,12 @@ class PratiquantSaisieController extends Controller
                     if (!$disciple->isDirty()) {
                         continue;
                     }
+                    $gradeMoved = $disciple->isDirty('grade_id');
                     $disciple->save();
+                    if ($gradeMoved) {
+                        \App\Support\GradeGovernance::log($disciple, $fromGrade, $disciple->grade_id,
+                            \App\Support\GradeGovernance::isLocked($disciple) ? 'DIRECT' : 'SAISIE', request()->user());
+                    }
                     $updated++;
                 } else {
                     continue;

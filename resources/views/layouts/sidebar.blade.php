@@ -59,6 +59,14 @@
                 </a>
             @endif
 
+            @if($menu('DISCIPLE_READ', ['federation', 'ligue']))
+                @php $pendingGrades = \App\Models\GradeChangeRequest::visibleTo($u)->where('statut', 'EN_ATTENTE')->count(); @endphp
+                <a class="nav-link {{ request()->routeIs('admin.grade-changes.*') ? 'active' : '' }}" href="{{ route('admin.grade-changes.index') }}">
+                    <i class="fas fa-ranking-star"></i> <span class="nav-text">{{ __('messages.grade_governance.menu') }}</span>
+                    @if($pendingGrades)<span class="badge bg-warning text-dark ms-1">{{ $pendingGrades }}</span>@endif
+                </a>
+            @endif
+
             @if($menu('CEINTURESNOIRES_READ', ['federation', 'ligue']))
                 <a class="nav-link {{ request()->routeIs('admin.ceintures-noires.*') ? 'active' : '' }}" href="{{ route('admin.ceintures-noires.index') }}">
                     <i class="fas fa-medal"></i> <span class="nav-text">{{ __('messages.ceintures_noires.title') }}</span>

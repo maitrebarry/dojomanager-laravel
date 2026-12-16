@@ -396,6 +396,33 @@ grades, sur chaque grade **jusqu'au grade actuel du titulaire** : un 7e Keup est
 aux 9e, 8e et 7e Keup, une ceinture noire sur tout le tableau. La colonne « Date
 d'obtention » reprend l'historique des grades du disciple.
 
+### 5.16. Contrôle des grades : verrou, demandes, journal
+
+**Fiche en saisie.** Tant qu'aucune licence régionale n'a été payée pour un
+disciple, son maître règle librement son grade et ses dates d'obtention : ce sont
+les données de départ.
+
+**Fiche verrouillée.** Une fois une licence payée, la fiche est verrouillée 🔒 :
+la ligue l'a vue. Le grade ne change plus que de deux façons :
+
+- par une **passation de grades** finalisée ;
+- par une **demande motivée** du maître, envoyée depuis « Mise à jour des grades ».
+
+Le président de la ligue, ou toute personne ayant la permission
+`GRADES_VALIDER`, accepte ou refuse la demande. Un refus doit être motivé. La
+fiche disciple, la saisie et l'import du recensement ne contournent pas le verrou.
+
+**Dates des grades déjà atteints.** Le bouton « Modifier les dates » n'apparaît
+que si la fiche est en saisie, ou avec la permission `GRADES_DATES`. On ne peut
+dater que les grades déjà atteints. Les présidents de ligue et de fédération ont
+ces droits d'office. Les nouveaux comptes de ligue et de fédération ne les
+reçoivent pas par défaut : le président les donne dans les permissions.
+
+**Suivi.** La page **Changements de grade** (ligue, fédération) présente les
+demandes à décider. Elle tient aussi le **journal** de chaque changement : passation,
+demande acceptée, changement direct, saisie et correction de dates, avec l'auteur
+et la date.
+
 ## 6. Structure du projet
 
 ```text

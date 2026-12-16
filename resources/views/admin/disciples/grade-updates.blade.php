@@ -37,6 +37,12 @@
     </div>
 </div>
 
+{{-- Règle : fiche en saisie → le maître règle le grade ; fiche verrouillée (licence payée) → demande à la ligue. --}}
+<div class="alert alert-info small d-flex gap-2 align-items-start">
+    <i class="fas fa-shield-halved mt-1"></i>
+    <div>{{ $canDecide ? __('messages.grade_governance.help_decider') : __('messages.grade_governance.help_maitre') }}</div>
+</div>
+
 <form method="POST" action="{{ route('admin.disciples.grades.apply') }}" id="gradeForm">
     @csrf
     @if($search !== '')<input type="hidden" name="search" value="{{ $search }}">@endif
@@ -69,8 +75,10 @@
                 <button type="submit" class="btn btn-sm btn-outline-light" formaction="{{ route('admin.disciples.grades.attestations.selection') }}" formtarget="_blank">
                     <i class="fas fa-file-pdf me-1"></i> {{ __('messages.disciple_grades.print_attestations') }}
                 </button>
+                <input type="text" name="motif" maxlength="500" value="{{ old('motif') }}" class="form-control form-control-sm" style="min-width: 220px;"
+                       placeholder="{{ __('messages.grade_governance.motif_placeholder') }}">
                 <button type="submit" class="btn btn-sm btn-warning fw-semibold">
-                    <i class="fas fa-save me-1"></i> {{ __('messages.disciple_grades.apply') }}
+                    <i class="fas fa-save me-1"></i> {{ __('messages.grade_governance.apply') }}
                 </button>
             </div>
         </div>
@@ -83,7 +91,7 @@
                         <th>{{ __('messages.full_name') }}</th>
                         <th>{{ __('messages.disciple_grades.current_grade') }}</th>
                         <th>{{ __('messages.disciple_grades.next_grade') }}</th>
-                        <th style="width: 80px;"></th>
+                        <th style="width: 96px;"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -92,7 +100,15 @@
                         <tr>
                             <td><input type="checkbox" class="form-check-input js-disciple-check" name="disciple_ids[]" value="{{ $disciple->id }}" checked></td>
                             <td class="fw-semibold">{{ $disciple->full_name }}</td>
-                            <td>{{ $disciple->grade?->nom_grade ?? __('messages.disciple_grades.no_grade') }}</td>
+                            <td>
+                                {{ $disciple->grade?->nom_grade ?? __('messages.disciple_grades.no_grade') }}
+                                @if(isset($locked[$disciple->id]))
+                                    <i class="fas fa-lock text-muted ms-1" title="{{ __('messages.grade_governance.locked_title') }}"></i>
+                                @endif
+                                @if($pr = $pendingRequests[$disciple->id] ?? null)
+                                    <span class="badge bg-warning text-dark ms-1" title="{{ $pr->motif }}"><i class="fas fa-hourglass-half me-1"></i>{{ __('messages.grade_governance.pending_badge', ['grade' => $pr->requestedGrade?->nom_grade]) }}</span>
+                                @endif
+                            </td>
                             <td>
                                 @if($nextGradeId)
                                     <span class="badge bg-success-subtle text-success border border-success-subtle">{{ $grades->firstWhere('id', $nextGradeId)?->nom_grade }}</span>
@@ -100,7 +116,13 @@
                                     <span class="text-muted small">{{ __('messages.disciple_grades.no_higher_grade') }}</span>
                                 @endif
                             </td>
-                            <td>
+                            <td class="text-nowrap">
+                                {{-- Dates des grades déjà atteints : fiche en saisie, ou permission « Modifier les dates ». --}}
+                                @if(!isset($locked[$disciple->id]) || $canLockedDates)
+                                    <a href="{{ route('admin.disciples.grades.history', $disciple) }}" class="btn btn-sm btn-outline-primary" title="{{ __('messages.grade_governance.edit_dates') }}">
+                                        <i class="fas fa-calendar-pen"></i>
+                                    </a>
+                                @endif
                                 <a href="{{ route('admin.disciples.grades.attestation', $disciple) }}" class="btn btn-sm btn-outline-secondary" title="{{ __('messages.disciple_grades.attestation') }}" target="_blank" @if(!$disciple->grade_id) tabindex="-1" style="pointer-events:none;opacity:.3;" @endif>
                                     <i class="fas fa-file-pdf"></i>
                                 </a>
@@ -114,6 +136,32 @@
         </div>
     </div>
 </form>
+
+{{-- Mes demandes de changement de grade, et la décision de la ligue. --}}
+@if($myRequests->isNotEmpty())
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white fw-semibold"><i class="fas fa-paper-plane me-1"></i> {{ __('messages.grade_governance.my_requests') }}</div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light"><tr>
+                    <th>{{ __('messages.full_name') }}</th><th>{{ __('messages.grade_governance.requested_grade') }}</th>
+                    <th>{{ __('messages.grade_governance.motif') }}</th><th>{{ __('messages.grade_governance.status') }}</th><th>{{ __('messages.grade_governance.decision') }}</th>
+                </tr></thead>
+                <tbody>
+                    @foreach($myRequests as $r)
+                        <tr>
+                            <td>{{ $r->disciple?->prenom }} {{ $r->disciple?->nom }}</td>
+                            <td>{{ $r->requestedGrade?->nom_grade }}</td>
+                            <td class="small">{{ $r->motif }}</td>
+                            <td>@include('admin.grade-changes._status', ['statut' => $r->statut])</td>
+                            <td class="small text-muted">@if($r->decided_at){{ $r->decidedBy?->name }}, {{ $r->decided_at->format('d/m/Y') }}@if($r->decision_note) — {{ $r->decision_note }}@endif @endif</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+@endif
 @endsection
 
 @section('js')

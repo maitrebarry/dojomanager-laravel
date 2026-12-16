@@ -508,8 +508,13 @@ class GradePassageSessionController extends Controller
                 }
                 $key = ['disciple_id' => $disciple->id, 'grade_id' => $candidate->proposed_grade_id];
                 if (!$disciple->grade || $disciple->grade->niveau < $target) {
+                    $from = $disciple->grade_id;
                     $disciple->update(['grade_id' => $candidate->proposed_grade_id, 'date_obtention_grade' => $date]);
                     DiscipleGradeHistorique::updateOrCreate($key, ['date_obtention' => $date]);
+                    \App\Support\GradeGovernance::log($disciple, $from, $candidate->proposed_grade_id, 'PASSATION', request()->user(), [
+                        'session_id' => $grade_passage->id,
+                        'details' => trim(($grade_passage->lieu ?? '') . ' ' . ($grade_passage->date_session?->format('d/m/Y') ?? '')),
+                    ]);
                     $count++;
                     continue;
                 }
