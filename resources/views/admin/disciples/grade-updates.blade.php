@@ -65,9 +65,10 @@
                         <option value="{{ $grade->id }}">{{ $grade->nom_grade }} ({{ $grade->ceinture }})</option>
                     @endforeach
                 </select>
-                <div class="form-check d-flex align-items-center gap-1 mb-0">
-                    <input class="form-check-input" type="checkbox" name="refresh_date" value="1" id="refreshDate">
-                    <label class="form-check-label mb-0" for="refreshDate">{{ __('messages.disciple_grades.refresh_date') }}</label>
+                <div class="input-group input-group-sm" style="width: auto;" title="{{ __('messages.disciple_grades.date_help') }}">
+                    <span class="input-group-text"><i class="fas fa-calendar-days me-1"></i>{{ __('messages.disciple_grades.date_obtention') }}</span>
+                    <input type="date" name="date_obtention" id="dateObtention" class="form-control" required
+                           value="{{ old('date_obtention', now()->toDateString()) }}" max="{{ now()->toDateString() }}">
                 </div>
                 <button type="submit" class="btn btn-sm btn-outline-light" formaction="{{ route('admin.disciples.grades.candidates') }}" formtarget="_blank">
                     <i class="fas fa-list-check me-1"></i> {{ __('messages.disciple_grades.print_candidates') }}
@@ -204,7 +205,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!this.form.reportValidity()) { return; }
         var mode = document.getElementById('updateMode');
         var target = mode.value === 'custom' ? document.getElementById('targetGrade').selectedOptions[0].text : @js(__('messages.disciple_grades.mode_next'));
-        dojoConfirmAction(this.form, @js(__('messages.grade_governance.apply_confirm')).replace(':count', n).replace(':target', target));
+        var d = document.getElementById('dateObtention').value.split('-').reverse().join('/');
+        dojoConfirmAction(this.form, @js(__('messages.grade_governance.apply_confirm')).replace(':count', n).replace(':target', target).replace(':date', d));
     });
 
     var updateMode = document.getElementById('updateMode');

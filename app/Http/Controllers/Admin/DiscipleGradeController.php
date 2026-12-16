@@ -78,6 +78,23 @@ class DiscipleGradeController extends Controller
         ]);
     }
 
+    /**
+     * Dates des passations clôturées où les disciples ont été déclarés admis :
+     * ["discipleId-gradeId" => date de la session].
+     */
+    public static function sessionDates(Collection $discipleIds): array
+    {
+        return \App\Models\GradePassageCandidate::query()
+            ->join('grade_passage_sessions as s', 's.id', '=', 'grade_passage_candidates.session_id')
+            ->where('s.finalisee', true)->whereNotNull('s.date_session')
+            ->where('grade_passage_candidates.candidate_type', 'DISCIPLE')->where('grade_passage_candidates.resultat', 'ADMIS')
+            ->whereIn('grade_passage_candidates.source_id', $discipleIds)
+            ->orderBy('s.date_session')
+            ->get(['grade_passage_candidates.source_id', 'grade_passage_candidates.proposed_grade_id', 's.date_session'])
+            ->mapWithKeys(fn ($c) => [$c->source_id . '-' . $c->proposed_grade_id => substr((string) $c->date_session, 0, 10)])
+            ->all();
+    }
+
     public function apply(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -88,7 +105,7 @@ class DiscipleGradeController extends Controller
             'disciple_ids.*' => ['integer', 'exists:disciples,id'],
             'update_mode' => ['required', 'in:next,custom'],
             'target_grade_id' => ['nullable', 'integer', Rule::in($sequence->pluck('id')->all())],
-            'refresh_date' => ['nullable', 'boolean'],
+            'date_obtention' => ['nullable', 'date', 'before_or_equal:today'],
             'motif' => ['nullable', 'string', 'max:500'],
         ], [
             'disciple_ids.required' => __('messages.disciple_grades.no_selection'),
@@ -103,7 +120,9 @@ class DiscipleGradeController extends Controller
         $disciples = Disciple::active()->visibleTo($user)->whereIn('id', $validated['disciple_ids'])->with('salle:id,ligue_id')->get();
         $locked = GradeGovernance::lockedIds($disciples->pluck('id'));
         $motif = trim((string) ($validated['motif'] ?? ''));
-        $date = now()->toDateString();
+        $date = $validated['date_obtention'] ?? now()->toDateString();
+        // Admis à une passation clôturée : la date d'obtention est celle de la session, pas celle du jour.
+        $sessionDates = self::sessionDates($disciples->pluck('id'));
 
         // Une demande à la ligue doit être motivée.
         $needsRequest = $disciples->contains(fn ($d) => !GradeGovernance::canChangeGrade($user, $d, isset($locked[$d->id])));
@@ -115,7 +134,7 @@ class DiscipleGradeController extends Controller
         $pending = GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)->where('type', GradeChangeRequest::TYPE_GRADE)
             ->whereIn('disciple_id', $disciples->pluck('id'))->pluck('disciple_id')->flip();
 
-        DB::transaction(function () use ($disciples, $validated, $nextGradeMap, $locked, $user, $motif, $date, $request, $pending, &$updated, &$requested, &$skipped) {
+        DB::transaction(function () use ($disciples, $validated, $nextGradeMap, $locked, $user, $motif, $date, $sessionDates, $request, $pending, &$updated, &$requested, &$skipped) {
             foreach ($disciples as $disciple) {
                 $targetGradeId = $validated['update_mode'] === 'next'
                     ? ($nextGradeMap[$disciple->grade_id ?? 0] ?? null)
@@ -127,6 +146,7 @@ class DiscipleGradeController extends Controller
                 }
 
                 $isLocked = isset($locked[$disciple->id]);
+                $gradeDate = $sessionDates[$disciple->id . '-' . $targetGradeId] ?? $date;
                 if (!GradeGovernance::canChangeGrade($user, $disciple, $isLocked)) {
                     if (isset($pending[$disciple->id])) {
                         $skipped++; // une demande attend déjà la décision de la ligue
@@ -135,7 +155,7 @@ class DiscipleGradeController extends Controller
                     GradeChangeRequest::create([
                         'disciple_id' => $disciple->id, 'type' => GradeChangeRequest::TYPE_GRADE, 'salle_id' => $disciple->salle_id, 'ligue_id' => $disciple->salle?->ligue_id,
                         'current_grade_id' => $disciple->grade_id, 'requested_grade_id' => $targetGradeId,
-                        'date_obtention' => $date, 'motif' => $motif, 'statut' => GradeChangeRequest::PENDING,
+                        'date_obtention' => $gradeDate, 'motif' => $motif, 'statut' => GradeChangeRequest::PENDING,
                         'requested_by_user_id' => $user->id,
                     ]);
                     $requested++;
@@ -143,16 +163,12 @@ class DiscipleGradeController extends Controller
                 }
 
                 $from = $disciple->grade_id;
-                $payload = ['grade_id' => $targetGradeId];
-                if ($request->boolean('refresh_date')) {
-                    $payload['date_obtention_grade'] = $date;
-                }
-                $disciple->update($payload);
+                $disciple->update(['grade_id' => $targetGradeId, 'date_obtention_grade' => $gradeDate]);
 
                 // Date d'obtention de CE grade : tableau des grades de la carte de licence.
                 DiscipleGradeHistorique::updateOrCreate(
                     ['disciple_id' => $disciple->id, 'grade_id' => $targetGradeId],
-                    ['date_obtention' => $payload['date_obtention_grade'] ?? $date]
+                    ['date_obtention' => $gradeDate]
                 );
                 GradeGovernance::log($disciple, $from, $targetGradeId, $isLocked ? 'DIRECT' : 'SAISIE', $user, ['details' => $motif ?: null]);
                 $updated++;

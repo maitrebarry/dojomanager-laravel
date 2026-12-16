@@ -221,4 +221,29 @@ class GradeGovernanceTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/<input[^>]*js-disciple-check[^>]*checked/', $html);
         $this->assertDoesNotMatchRegularExpression('/<input[^>]*id="selectAll"[^>]*checked/', $html);
     }
+
+    public function test_grade_update_takes_the_session_date_or_the_chosen_date(): void
+    {
+        // Admise (8e Keup) à une passation clôturée du 28/06 : la mise à jour prend la date de la session.
+        $awa = $this->disciple(false);
+        $session = \App\Models\GradePassageSession::create(['date_session' => '2026-06-28', 'lieu' => 'Ségou', 'type_grade' => 'KEUP', 'frais_participation' => 0,
+            'bareme' => 20, 'federation_id' => $this->federation->id, 'ligue_id' => $this->ligue->id, 'finalisee' => true]);
+        \App\Models\GradePassageCandidate::create(['session_id' => $session->id, 'candidate_type' => 'DISCIPLE', 'source_id' => $awa->id, 'nom' => 'DIARRA', 'prenom' => 'Awa',
+            'salle_id' => $this->salle->id, 'current_grade_id' => $this->grades[1]->id, 'proposed_grade_id' => $this->grades[2]->id, 'resultat' => 'ADMIS']);
+        // Pas de passation : date choisie.
+        $moussa = $this->disciple(false);
+
+        $this->actingAs($this->maitre)->post(route('admin.disciples.grades.apply'), [
+            'disciple_ids' => [$awa->id, $moussa->id], 'update_mode' => 'next', 'date_obtention' => '2026-05-10',
+        ])->assertSessionHas('success');
+
+        $this->assertSame('2026-06-28', $awa->gradeHistoriques()->where('grade_id', $this->grades[2]->id)->value('date_obtention')->format('Y-m-d'));
+        $this->assertSame('2026-06-28', $awa->fresh()->date_obtention_grade->format('Y-m-d'));
+        $this->assertSame('2026-05-10', $moussa->gradeHistoriques()->where('grade_id', $this->grades[2]->id)->value('date_obtention')->format('Y-m-d'));
+
+        // Date future refusée.
+        $this->actingAs($this->maitre)->post(route('admin.disciples.grades.apply'), [
+            'disciple_ids' => [$moussa->id], 'update_mode' => 'next', 'date_obtention' => now()->addDay()->toDateString(),
+        ])->assertSessionHasErrors('date_obtention');
+    }
 }

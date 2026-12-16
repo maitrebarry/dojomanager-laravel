@@ -519,8 +519,11 @@ class GradePassageSessionController extends Controller
                     continue;
                 }
                 // Déjà à ce grade (ou au-delà, mis à jour à la main) : pas de rétrogradation, mais la
-                // date de la session est inscrite pour ce grade s'il n'en avait pas, pour la licence.
-                DiscipleGradeHistorique::firstOrCreate($key, ['date_obtention' => $date]);
+                // date de ce grade est celle de la session (pas celle de la mise à jour manuelle).
+                DiscipleGradeHistorique::updateOrCreate($key, ['date_obtention' => $date]);
+                if ((int) $disciple->grade_id === (int) $candidate->proposed_grade_id) {
+                    $disciple->update(['date_obtention_grade' => $date]);
+                }
             }
             $grade_passage->update(['finalisee' => true]);
 

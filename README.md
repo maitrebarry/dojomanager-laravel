@@ -434,7 +434,18 @@ précédent avec sa date, et la date du grade annulé est retirée. La ligne pas
 journal. Le bouton n'apparaît que si le disciple est encore à ce grade.
 
 Sur « Mise à jour des grades », aucun disciple n'est coché d'office. « Appliquer »
-demande une confirmation qui rappelle le nombre de disciples et le grade visé.
+demande une confirmation qui rappelle le nombre de disciples, le grade visé et la date.
+
+**Date d'obtention.** Le champ « Obtenu le » de « Mise à jour des grades » est rempli
+avec la date du jour et peut être changé ; une date future est refusée. Pour un
+disciple admis à une passation clôturée, c'est toujours la **date de la session**
+qui est inscrite. La clôture d'une session inscrit aussi sa date pour les disciples
+déjà montés à la main. Pour réparer les dates déjà enregistrées avec la date du jour :
+
+```bash
+php artisan grades:dates-sessions --dry-run   # liste
+php artisan grades:dates-sessions             # corrige
+```
 
 ## 6. Structure du projet
 

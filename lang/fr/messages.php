@@ -1101,6 +1101,8 @@ return [
         'mode_custom' => 'Appliquer un grade choisi',
         'target_grade' => 'Grade à appliquer',
         'refresh_date' => "Actualiser la date d'obtention",
+        'date_obtention' => "Obtenu le",
+        'date_help' => "Date d'obtention du nouveau grade (licence). Pour un disciple admis à une passation clôturée, c'est la date de la session qui est prise.",
         'apply' => 'Mettre à jour',
         'print_attestations' => 'Attestations (sélection)',
         'attestation' => 'Attestation',
@@ -1812,6 +1814,6 @@ return [
         'revert_details' => 'Annulation d\'un changement : :motif',
         'reverted' => 'Changement annulé : :name retrouve son grade précédent.',
         'reverted_badge' => 'Annulé',
-        'apply_confirm' => ':count disciple(s) coché(s) → :target. Les fiches verrouillées 🔒 partent en demande à la ligue. Continuer ?',
+        'apply_confirm' => ':count disciple(s) coché(s) → :target, obtenu le :date (date de la session pour les admis d\'une passation). Les fiches verrouillées 🔒 partent en demande à la ligue. Continuer ?',
     ],
 ];
