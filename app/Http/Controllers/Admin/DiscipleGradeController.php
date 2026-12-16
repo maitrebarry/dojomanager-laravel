@@ -60,8 +60,11 @@ class DiscipleGradeController extends Controller
 
         return view('admin.disciples.grade-updates', [
             'locked' => GradeGovernance::lockedIds($disciples->pluck('id')),
-            'pendingRequests' => GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)
+            'pendingRequests' => GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)->where('type', GradeChangeRequest::TYPE_GRADE)
                 ->whereIn('disciple_id', $disciples->pluck('id'))->with('requestedGrade:id,nom_grade')->get()->keyBy('disciple_id'),
+            'pendingDates' => GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)->where('type', GradeChangeRequest::TYPE_DATES)
+                ->whereIn('disciple_id', $disciples->pluck('id'))->pluck('disciple_id')->flip(),
+            'datesUnlocked' => GradeGovernance::datesUnlockedIds($disciples->pluck('id')),
             'myRequests' => GradeChangeRequest::visibleTo($user)->with(['disciple:id,prenom,nom', 'requestedGrade:id,nom_grade', 'decidedBy:id,name'])
                 ->latest()->limit(15)->get(),
             'canDecide' => GradeGovernance::canDecide($user),
@@ -109,7 +112,8 @@ class DiscipleGradeController extends Controller
         }
 
         $updated = $requested = $skipped = 0;
-        $pending = GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)->whereIn('disciple_id', $disciples->pluck('id'))->pluck('disciple_id')->flip();
+        $pending = GradeChangeRequest::where('statut', GradeChangeRequest::PENDING)->where('type', GradeChangeRequest::TYPE_GRADE)
+            ->whereIn('disciple_id', $disciples->pluck('id'))->pluck('disciple_id')->flip();
 
         DB::transaction(function () use ($disciples, $validated, $nextGradeMap, $locked, $user, $motif, $date, $request, $pending, &$updated, &$requested, &$skipped) {
             foreach ($disciples as $disciple) {
@@ -129,7 +133,7 @@ class DiscipleGradeController extends Controller
                         continue;
                     }
                     GradeChangeRequest::create([
-                        'disciple_id' => $disciple->id, 'salle_id' => $disciple->salle_id, 'ligue_id' => $disciple->salle?->ligue_id,
+                        'disciple_id' => $disciple->id, 'type' => GradeChangeRequest::TYPE_GRADE, 'salle_id' => $disciple->salle_id, 'ligue_id' => $disciple->salle?->ligue_id,
                         'current_grade_id' => $disciple->grade_id, 'requested_grade_id' => $targetGradeId,
                         'date_obtention' => $date, 'motif' => $motif, 'statut' => GradeChangeRequest::PENDING,
                         'requested_by_user_id' => $user->id,
@@ -169,6 +173,35 @@ class DiscipleGradeController extends Controller
     }
 
     /**
+     * Fiche verrouillée, sans la permission « Modifier les dates » : le maître demande à la ligue
+     * de rectifier les dates. Acceptée, la correction lui est ouverte une seule fois.
+     */
+    public function requestDates(Request $request, Disciple $disciple): RedirectResponse
+    {
+        $this->authorizeScope($disciple);
+        $user = $request->user();
+        if (GradeGovernance::canEditDates($user, $disciple)) {
+            return redirect()->route('admin.disciples.grades.history', $disciple);
+        }
+        $motif = trim((string) $request->validate(['motif' => ['nullable', 'string', 'max:500']])['motif'] ?? '');
+        if ($motif === '') {
+            return back()->with('warning', __('messages.grade_governance.motif_required'));
+        }
+        $already = GradeChangeRequest::where('disciple_id', $disciple->id)->where('type', GradeChangeRequest::TYPE_DATES)
+            ->where('statut', GradeChangeRequest::PENDING)->exists();
+        if (!$already) {
+            $disciple->loadMissing('salle:id,ligue_id');
+            GradeChangeRequest::create([
+                'disciple_id' => $disciple->id, 'type' => GradeChangeRequest::TYPE_DATES, 'salle_id' => $disciple->salle_id,
+                'ligue_id' => $disciple->salle?->ligue_id, 'current_grade_id' => $disciple->grade_id, 'motif' => $motif,
+                'statut' => GradeChangeRequest::PENDING, 'requested_by_user_id' => $user->id,
+            ]);
+        }
+
+        return back()->with('success', __('messages.grade_governance.dates_requested', ['name' => $disciple->prenom . ' ' . $disciple->nom]));
+    }
+
+    /**
      * Historique des dates d'obtention, grade par grade — permet de rattraper
      * les grades obtenus avant l'usage de l'application (aucune trace créée
      * automatiquement pour eux) et de corriger une date. Alimente le tableau
@@ -193,6 +226,9 @@ class DiscipleGradeController extends Controller
 
         return view('admin.disciples.grade-history', [
             'locked' => GradeGovernance::isLocked($disciple),
+            // Ouverte par une rectification acceptée (et non par une permission) : à usage unique.
+            'oneTime' => GradeGovernance::isLocked($disciple) && !GradeGovernance::canEditLockedDates(request()->user())
+                ? GradeGovernance::datesUnlock($disciple) : null,
             'disciple' => $disciple,
             'grades' => $sequence,
             'dates' => $dates,
@@ -242,13 +278,21 @@ class DiscipleGradeController extends Controller
 
             return $old === $new ? null : $names[$id] . ' : ' . ($old ? date('d/m/Y', strtotime($old)) : '—') . ' → ' . ($new ? date('d/m/Y', strtotime($new)) : '—');
         })->filter();
+        // Ouverture par une rectification acceptée : elle se referme une fois les dates enregistrées.
+        $oneTime = GradeGovernance::isLocked($disciple) && !GradeGovernance::canEditLockedDates($request->user())
+            ? GradeGovernance::datesUnlock($disciple) : null;
+        $oneTime?->update(['used_at' => now()]);
+
         if ($changes->isNotEmpty()) {
-            GradeGovernance::log($disciple, $disciple->grade_id, $disciple->grade_id, 'DATES', $request->user(), ['details' => mb_substr($changes->implode(' ; '), 0, 1000)]);
+            GradeGovernance::log($disciple, $disciple->grade_id, $disciple->grade_id, 'DATES', $request->user(), [
+                'details' => mb_substr($changes->implode(' ; '), 0, 1000), 'request_id' => $oneTime?->id,
+            ]);
         }
 
-        return redirect()
-            ->route('admin.disciples.grades.history', $disciple)
-            ->with('success', __('messages.disciple_grades.history_saved'));
+        // Refermée : retour à la liste des grades, la page des dates n'est plus accessible.
+        return $oneTime
+            ? redirect()->route('admin.disciples.grades.index')->with('success', __('messages.grade_governance.dates_done'))
+            : redirect()->route('admin.disciples.grades.history', $disciple)->with('success', __('messages.disciple_grades.history_saved'));
     }
 
     public function attestation(Disciple $disciple)

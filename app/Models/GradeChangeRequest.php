@@ -15,6 +15,10 @@ class GradeChangeRequest extends Model
     public const ACCEPTED = 'ACCEPTEE';
     public const REFUSED = 'REFUSEE';
 
+    /** Changement de grade, ou rectification des dates d'obtention (ouverte une seule fois). */
+    public const TYPE_GRADE = 'GRADE';
+    public const TYPE_DATES = 'DATES';
+
     protected static array $scopePaths = [
         'salle_id' => 'salle_id',
         'ligue_id' => 'ligue_id',
@@ -22,11 +26,16 @@ class GradeChangeRequest extends Model
     ];
 
     protected $fillable = [
-        'disciple_id', 'salle_id', 'ligue_id', 'current_grade_id', 'requested_grade_id', 'date_obtention', 'motif',
-        'statut', 'requested_by_user_id', 'decided_by_user_id', 'decided_at', 'decision_note',
+        'disciple_id', 'type', 'salle_id', 'ligue_id', 'current_grade_id', 'requested_grade_id', 'date_obtention', 'motif',
+        'statut', 'requested_by_user_id', 'decided_by_user_id', 'decided_at', 'used_at', 'decision_note',
     ];
 
-    protected $casts = ['date_obtention' => 'date', 'decided_at' => 'datetime'];
+    protected $casts = ['date_obtention' => 'date', 'decided_at' => 'datetime', 'used_at' => 'datetime'];
+
+    public function isDates(): bool
+    {
+        return $this->type === self::TYPE_DATES;
+    }
 
     public function disciple(): BelongsTo { return $this->belongsTo(Disciple::class); }
     public function salle(): BelongsTo { return $this->belongsTo(Salle::class); }

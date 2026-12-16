@@ -152,6 +152,7 @@ Route::middleware('auth')->group(function () {
         Route::get('changements-grade', [\App\Http\Controllers\Admin\GradeChangeController::class, 'index'])->name('grade-changes.index');
         Route::post('changements-grade/{demande}/accepter', [\App\Http\Controllers\Admin\GradeChangeController::class, 'accept'])->name('grade-changes.accept');
         Route::post('changements-grade/{demande}/refuser', [\App\Http\Controllers\Admin\GradeChangeController::class, 'refuse'])->name('grade-changes.refuse');
+        Route::post('disciples/{disciple}/demande-dates', [DiscipleGradeController::class, 'requestDates'])->name('disciples.grades.request-dates');
         Route::get('disciples/{disciple}/grades-historique', [DiscipleGradeController::class, 'history'])->name('disciples.grades.history');
         Route::post('disciples/{disciple}/grades-historique', [DiscipleGradeController::class, 'saveHistory'])->name('disciples.grades.history.save');
         Route::get('disciples/{disciple}/attestation-grade', [DiscipleGradeController::class, 'attestation'])->name('disciples.grades.attestation');

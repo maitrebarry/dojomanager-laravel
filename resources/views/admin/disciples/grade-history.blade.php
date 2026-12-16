@@ -19,6 +19,7 @@
         <h5 class="mb-0"><i class="fas fa-calendar-check me-2"></i> {{ __('messages.disciple_grades.history_title') }} — {{ $disciple->full_name }}</h5>
         <div class="small mt-1" style="opacity:.85">{{ __('messages.disciple_grades.history_subtitle') }}</div>
         @if($locked)<div class="small mt-1"><i class="fas fa-lock me-1"></i>{{ __('messages.grade_governance.history_locked') }}</div>@endif
+        @if($oneTime)<div class="alert alert-warning small mt-2 mb-0 py-1"><i class="fas fa-unlock me-1"></i>{{ __('messages.grade_governance.one_time') }}</div>@endif
     </div>
     <div class="card-body">
         <form method="POST" action="{{ route('admin.disciples.grades.history.save', $disciple) }}">

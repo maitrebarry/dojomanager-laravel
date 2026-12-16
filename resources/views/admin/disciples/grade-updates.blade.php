@@ -91,7 +91,7 @@
                         <th>{{ __('messages.full_name') }}</th>
                         <th>{{ __('messages.disciple_grades.current_grade') }}</th>
                         <th>{{ __('messages.disciple_grades.next_grade') }}</th>
-                        <th style="width: 96px;"></th>
+                        <th style="width: 120px;"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -117,11 +117,23 @@
                                 @endif
                             </td>
                             <td class="text-nowrap">
-                                {{-- Dates des grades déjà atteints : fiche en saisie, ou permission « Modifier les dates ». --}}
+                                {{-- Dates des grades déjà atteints : fiche en saisie, permission « Modifier les dates »,
+                                     ou rectification acceptée par la ligue (une seule fois) ; sinon, la demander. --}}
                                 @if(!isset($locked[$disciple->id]) || $canLockedDates)
                                     <a href="{{ route('admin.disciples.grades.history', $disciple) }}" class="btn btn-sm btn-outline-primary" title="{{ __('messages.grade_governance.edit_dates') }}">
-                                        <i class="fas fa-calendar-pen"></i>
+                                        <i class="fas fa-calendar-days"></i>
                                     </a>
+                                @elseif(isset($datesUnlocked[$disciple->id]))
+                                    <a href="{{ route('admin.disciples.grades.history', $disciple) }}" class="btn btn-sm btn-success" title="{{ __('messages.grade_governance.edit_dates_once') }}">
+                                        <i class="fas fa-calendar-days me-1"></i>{{ __('messages.grade_governance.edit_dates_short') }}
+                                    </a>
+                                @elseif(isset($pendingDates[$disciple->id]))
+                                    <span class="badge bg-warning text-dark" title="{{ __('messages.grade_governance.dates_pending') }}"><i class="fas fa-hourglass-half me-1"></i><i class="fas fa-calendar-days"></i></span>
+                                @else
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="{{ __('messages.grade_governance.ask_dates') }}"
+                                            onclick="var f = document.getElementById('datesRequestForm'); f.action = @js(route('admin.disciples.grades.request-dates', $disciple)); dojoPromptText(f, {field: 'motif', title: @js(__('messages.grade_governance.ask_dates')), text: @js($disciple->full_name), placeholder: @js(__('messages.grade_governance.ask_dates_placeholder'))});">
+                                        <i class="fas fa-calendar-days"></i><i class="fas fa-question ms-1 small"></i>
+                                    </button>
                                 @endif
                                 <a href="{{ route('admin.disciples.grades.attestation', $disciple) }}" class="btn btn-sm btn-outline-secondary" title="{{ __('messages.disciple_grades.attestation') }}" target="_blank" @if(!$disciple->grade_id) tabindex="-1" style="pointer-events:none;opacity:.3;" @endif>
                                     <i class="fas fa-file-pdf"></i>
@@ -135,6 +147,12 @@
             </table>
         </div>
     </div>
+</form>
+
+{{-- Demande de rectification des dates (hors du formulaire principal) : motif saisi dans une fenêtre. --}}
+<form method="POST" id="datesRequestForm" class="d-none">
+    @csrf
+    <input type="hidden" name="motif">
 </form>
 
 {{-- Mes demandes de changement de grade, et la décision de la ligue. --}}
@@ -151,9 +169,9 @@
                     @foreach($myRequests as $r)
                         <tr>
                             <td>{{ $r->disciple?->prenom }} {{ $r->disciple?->nom }}</td>
-                            <td>{{ $r->requestedGrade?->nom_grade }}</td>
+                            <td>{{ $r->isDates() ? __('messages.grade_governance.type_DATES') : $r->requestedGrade?->nom_grade }}</td>
                             <td class="small">{{ $r->motif }}</td>
-                            <td>@include('admin.grade-changes._status', ['statut' => $r->statut])</td>
+                            <td>@include('admin.grade-changes._status', ['statut' => $r->statut, 'used' => $r->used_at])</td>
                             <td class="small text-muted">@if($r->decided_at){{ $r->decidedBy?->name }}, {{ $r->decided_at->format('d/m/Y') }}@if($r->decision_note) — {{ $r->decision_note }}@endif @endif</td>
                         </tr>
                     @endforeach

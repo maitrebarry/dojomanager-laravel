@@ -24,9 +24,14 @@
                         <td class="fw-semibold">{{ $r->disciple?->prenom }} {{ $r->disciple?->nom }}</td>
                         <td class="small">{{ $r->salle?->nom }}</td>
                         <td class="text-nowrap">
-                            {{ $r->currentGrade?->nom_grade ?? '—' }} <i class="fas fa-arrow-right mx-1 text-muted"></i> <strong>{{ $r->requestedGrade?->nom_grade }}</strong>
-                            <div class="small text-muted">{{ __('messages.grade_governance.on_date', ['date' => $r->date_obtention->format('d/m/Y')]) }}</div>
-                            @if($r->disciple && (int) $r->disciple->grade_id !== (int) $r->current_grade_id)
+                            @if($r->isDates())
+                                <span class="badge text-bg-info"><i class="fas fa-calendar-days me-1"></i>{{ __('messages.grade_governance.type_DATES') }}</span>
+                                <div class="small text-muted">{{ __('messages.grade_governance.dates_hint', ['grade' => $r->currentGrade?->nom_grade ?? '—']) }}</div>
+                            @else
+                                {{ $r->currentGrade?->nom_grade ?? '—' }} <i class="fas fa-arrow-right mx-1 text-muted"></i> <strong>{{ $r->requestedGrade?->nom_grade }}</strong>
+                                <div class="small text-muted">{{ __('messages.grade_governance.on_date', ['date' => $r->date_obtention?->format('d/m/Y')]) }}</div>
+                            @endif
+                            @if(!$r->isDates() && $r->disciple && (int) $r->disciple->grade_id !== (int) $r->current_grade_id)
                                 <div class="small text-danger"><i class="fas fa-triangle-exclamation me-1"></i>{{ __('messages.grade_governance.grade_moved', ['grade' => $r->disciple->grade?->nom_grade ?? '—']) }}</div>
                             @endif
                         </td>
@@ -61,8 +66,8 @@
                         @foreach($decided as $r)
                             <tr>
                                 <td>{{ $r->disciple?->prenom }} {{ $r->disciple?->nom }} <span class="small text-muted">— {{ $r->salle?->nom }}</span></td>
-                                <td>{{ $r->requestedGrade?->nom_grade }}</td>
-                                <td>@include('admin.grade-changes._status', ['statut' => $r->statut])</td>
+                                <td>{{ $r->isDates() ? __('messages.grade_governance.type_DATES') : $r->requestedGrade?->nom_grade }}</td>
+                                <td>@include('admin.grade-changes._status', ['statut' => $r->statut, 'used' => $r->used_at])</td>
                                 <td class="small text-muted">{{ $r->decidedBy?->name }}, {{ $r->decided_at?->format('d/m/Y') }}@if($r->decision_note) — {{ $r->decision_note }}@endif</td>
                             </tr>
                         @endforeach

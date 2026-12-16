@@ -413,8 +413,11 @@ Le président de la ligue, ou toute personne ayant la permission
 fiche disciple, la saisie et l'import du recensement ne contournent pas le verrou.
 
 **Dates des grades déjà atteints.** Le bouton « Modifier les dates » n'apparaît
-que si la fiche est en saisie, ou avec la permission `GRADES_DATES`. On ne peut
-dater que les grades déjà atteints. Les présidents de ligue et de fédération ont
+que si la fiche est en saisie, ou avec la permission `GRADES_DATES`. Sans cette
+permission, le maître **demande la rectification des dates**, avec un motif. Si la
+ligue accepte, un bouton « Corriger » ouvre la page des dates **une seule fois** :
+dès l'enregistrement, elle se referme. On ne peut dater que les grades déjà
+atteints. Les présidents de ligue et de fédération ont
 ces droits d'office. Les nouveaux comptes de ligue et de fédération ne les
 reçoivent pas par défaut : le président les donne dans les permissions.
 

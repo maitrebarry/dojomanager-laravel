@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Disciple;
 use App\Models\GradeChange;
+use App\Models\GradeChangeRequest;
 use App\Models\LicencePaiement;
 use App\Models\User;
 
@@ -66,7 +67,22 @@ class GradeGovernance
     /** Corrige les dates des grades déjà atteints de ce disciple. */
     public static function canEditDates(User $user, Disciple $disciple, ?bool $locked = null): bool
     {
-        return !$user->isReadOnly() && (self::canEditLockedDates($user) || !($locked ?? self::isLocked($disciple)));
+        return !$user->isReadOnly() && (self::canEditLockedDates($user) || !($locked ?? self::isLocked($disciple))
+            || self::datesUnlock($disciple) !== null);
+    }
+
+    /** Rectification des dates acceptée par la ligue et pas encore faite (ouverte une seule fois). */
+    public static function datesUnlock(Disciple $disciple): ?GradeChangeRequest
+    {
+        return GradeChangeRequest::where('disciple_id', $disciple->id)->where('type', GradeChangeRequest::TYPE_DATES)
+            ->where('statut', GradeChangeRequest::ACCEPTED)->whereNull('used_at')->latest('decided_at')->first();
+    }
+
+    /** Parmi ces disciples, ceux dont la rectification des dates est ouverte : [id => true]. */
+    public static function datesUnlockedIds(iterable $ids): array
+    {
+        return array_fill_keys(GradeChangeRequest::whereIn('disciple_id', collect($ids)->all())->where('type', GradeChangeRequest::TYPE_DATES)
+            ->where('statut', GradeChangeRequest::ACCEPTED)->whereNull('used_at')->pluck('disciple_id')->all(), true);
     }
 
     /** Inscrit un changement au journal. */

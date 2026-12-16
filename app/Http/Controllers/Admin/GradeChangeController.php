@@ -56,6 +56,16 @@ class GradeChangeController extends Controller
         $disciple = $demande->disciple;
         abort_unless($disciple, 404);
 
+        // Rectification des dates : on ouvre la correction au maître (une fois), le grade ne bouge pas.
+        if ($demande->isDates()) {
+            $demande->update([
+                'statut' => GradeChangeRequest::ACCEPTED, 'decided_by_user_id' => $request->user()->id,
+                'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
+            ]);
+
+            return back()->with('success', __('messages.grade_governance.dates_accepted', ['name' => $disciple->prenom . ' ' . $disciple->nom]));
+        }
+
         DB::transaction(function () use ($demande, $disciple, $data, $request) {
             $from = $disciple->grade_id;
             $date = $demande->date_obtention->toDateString();

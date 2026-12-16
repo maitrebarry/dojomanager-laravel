@@ -150,4 +150,37 @@ class GradeGovernanceTest extends TestCase
         $this->assertStringContainsString('8e Keup : — → 20/06/2025', $log->details);
         $this->actingAs($this->president)->get(route('admin.grade-changes.index', ['source' => 'DATES']))->assertOk()->assertSee('8e Keup : — → 20/06/2025');
     }
+
+    public function test_date_correction_request_opens_the_dates_once_then_closes(): void
+    {
+        $d = $this->disciple(true);
+        $d->update(['grade_id' => $this->grades[2]->id]);
+        $history = route('admin.disciples.grades.history', $d);
+
+        // Verrouillée, sans permission : on demande la rectification (motif obligatoire).
+        $this->actingAs($this->maitre)->get(route('admin.disciples.grades.index'))->assertOk()
+            ->assertSee('Demander la rectification des dates')->assertDontSee($history);
+        $this->actingAs($this->maitre)->post(route('admin.disciples.grades.request-dates', $d), ['motif' => ''])->assertSessionHas('warning');
+        $this->actingAs($this->maitre)->post(route('admin.disciples.grades.request-dates', $d), ['motif' => 'Le 8e Keup date du 20/06/2025'])->assertSessionHas('success');
+        $demande = GradeChangeRequest::where('type', GradeChangeRequest::TYPE_DATES)->firstOrFail();
+        $this->actingAs($this->maitre)->get($history)->assertForbidden();
+
+        // La ligue voit une rectification (pas un changement de grade) et l'accepte : le grade ne bouge pas.
+        $this->actingAs($this->president)->get(route('admin.grade-changes.index'))->assertSee('Rectification des dates');
+        $this->actingAs($this->president)->post(route('admin.grade-changes.accept', $demande))->assertSessionHas('success');
+        $this->assertSame($this->grades[2]->id, $d->fresh()->grade_id);
+
+        // Ouverte une fois : le bouton « Corriger » apparaît, la page aussi.
+        $this->actingAs($this->maitre)->get(route('admin.disciples.grades.index'))->assertSee($history);
+        $this->actingAs($this->maitre)->get($history)->assertOk()->assertSee('usage unique');
+        $this->actingAs($this->maitre)->post(route('admin.disciples.grades.history.save', $d), ['dates' => [$this->grades[2]->id => '2025-06-20']])
+            ->assertRedirect(route('admin.disciples.grades.index'));
+        $this->assertSame('2025-06-20', $d->gradeHistoriques()->where('grade_id', $this->grades[2]->id)->value('date_obtention')->format('Y-m-d'));
+        $this->assertNotNull($demande->fresh()->used_at);
+        $this->assertTrue(GradeChange::where('source', 'DATES')->where('request_id', $demande->id)->exists());
+
+        // Puis refermée.
+        $this->actingAs($this->maitre)->get($history)->assertForbidden();
+        $this->actingAs($this->maitre)->get(route('admin.disciples.grades.index'))->assertDontSee($history)->assertSee('Faite');
+    }
 }
