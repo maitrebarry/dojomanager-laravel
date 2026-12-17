@@ -121,6 +121,51 @@
     <div class="col"><a href="#delegation" class="text-decoration-none"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_delegation') }}</div><div class="h4 mb-0 text-primary">{{ $delegation->count() }}</div></div></div></a></div>
 </div>
 
+{{-- Fiches : ce qui manque à chacun (photo, naissance, grade…), à compléter --}}
+@php
+    $missAthletes = $all->mapWithKeys(fn ($a) => [$a->id => \App\Support\SelectionFiche::missing($a)]);
+    $missDelegues = $delegation->mapWithKeys(fn ($d) => [$d->id => \App\Support\SelectionFiche::missing($d)]);
+    $missAll = $missAthletes->values()->concat($missDelegues->values());
+    $ficheTotal = $missAll->count();
+    $ficheDone = $missAll->filter(fn ($m) => empty($m))->count();
+    $missCounts = $missAll->flatten()->countBy();
+    $missOrder = ['photo', 'naissance', 'sexe', 'grade', 'licence', 'telephone', 'club', 'poids', 'fiche'];
+    $thumb = function ($p) {
+        $url = \App\Support\SelectionFiche::photoUrl($p);
+        return $url
+            ? '<img src="' . e($url) . '" alt="" class="rounded-circle border flex-shrink-0" style="width:38px;height:38px;object-fit:cover;">'
+            : '<span class="rounded-circle border border-danger-subtle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:38px;height:38px;"><i class="fas fa-camera"></i></span>';
+    };
+@endphp
+@if($ficheTotal)
+<div class="card border-0 shadow-sm mb-3" id="fiches">
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="fw-semibold me-2"><i class="fas fa-clipboard-user me-1 text-primary"></i>{{ __($L . 'fiches_title') }}</div>
+            <div class="flex-grow-1" style="min-width: 160px; max-width: 320px;">
+                <div class="progress" style="height: 8px;" role="progressbar" aria-valuenow="{{ $ficheDone }}" aria-valuemin="0" aria-valuemax="{{ $ficheTotal }}">
+                    <div class="progress-bar {{ $ficheDone === $ficheTotal ? 'bg-success' : 'bg-warning' }}" style="width: {{ round(100 * $ficheDone / $ficheTotal) }}%"></div>
+                </div>
+            </div>
+            <div class="small"><strong>{{ __($L . 'fiches_complete', ['done' => $ficheDone, 'total' => $ficheTotal]) }}</strong></div>
+        </div>
+        @if($ficheDone < $ficheTotal)
+            <div class="d-flex flex-wrap align-items-center gap-1 mt-2" id="missFilters">
+                <span class="small text-muted me-1">{{ __($L . 'filter_show') }}</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary active js-miss" data-miss="">{{ __($L . 'filter_everyone') }}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger js-miss" data-miss="any">{{ __($L . 'filter_incomplete') }} <span class="badge bg-danger ms-1">{{ $ficheTotal - $ficheDone }}</span></button>
+                @foreach($missOrder as $k)
+                    @if($missCounts->get($k))
+                        <button type="button" class="btn btn-sm btn-outline-secondary js-miss" data-miss="{{ $k }}">{{ __($L . 'miss_' . $k) }} <span class="badge bg-secondary ms-1">{{ $missCounts->get($k) }}</span></button>
+                    @endif
+                @endforeach
+            </div>
+            @if($canEdit)<div class="small text-muted mt-1"><i class="fas fa-hand-pointer me-1"></i>{{ __($L . 'complete_hint') }}</div>@endif
+        @endif
+    </div>
+</div>
+@endif
+
 {{-- Informations de la sélection (modifiables tant qu'elle est en brouillon) --}}
 @if($canEdit)
     <details class="card border-0 shadow-sm mb-3" @if($errors->has('titre') || $errors->has('competition_id') || $errors->has('date_fin')) open @endif>
@@ -233,15 +278,25 @@
                                         $editData = $a->only(['disciple_id', 'epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations']);
                                         $editData['date_naissance'] = $a->date_naissance?->toDateString();
                                         $editData['poids'] = $a->poids !== null ? (float) $a->poids : null;
+                                        $editData['photo_url'] = \App\Support\SelectionFiche::photoUrl($a);
+                                        $miss = $missAthletes[$a->id] ?? [];
                                     @endphp
-                                    <tr id="a{{ $a->id }}">
+                                    <tr id="a{{ $a->id }}" class="js-person" data-missing="{{ implode(' ', $miss) }}">
                                         <td>
-                                            <div class="fw-semibold">{{ $a->fullName() }}</div>
-                                            <div class="small text-muted">
-                                                {{ $a->sexe ? __($L . 'sexe_' . $a->sexe) : '' }}
-                                                @if($a->grade) · {{ $a->grade->nom_grade }}@endif
-                                                @if($a->numero_licence) · {{ $a->numero_licence }}@endif
-                                                @if($a->telephone) · {{ $a->telephone }}@endif
+                                            <div class="d-flex align-items-center gap-2">
+                                                {!! $thumb($a) !!}
+                                                <div>
+                                                    <div class="fw-semibold">{{ $a->fullName() }}</div>
+                                                    <div class="small text-muted">
+                                                        {{ $a->sexe ? __($L . 'sexe_' . $a->sexe) : '' }}
+                                                        @if($a->grade) · {{ $a->grade->nom_grade }}@endif
+                                                        @if($a->numero_licence) · {{ $a->numero_licence }}@endif
+                                                        @if($a->telephone) · {{ $a->telephone }}@endif
+                                                    </div>
+                                                    @if($miss)
+                                                        <div class="mt-1">@foreach($miss as $k)<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1 {{ $canEdit ? 'js-complete' : '' }}" @if($canEdit) role="button" title="{{ __($L . 'complete_hint') }}" @endif><i class="fas fa-circle-exclamation me-1"></i>{{ __($L . 'miss_' . $k) }}</span>@endforeach</div>
+                                                    @endif
+                                                </div>
                                             </div>
                                         </td>
                                         <td class="small">
@@ -315,14 +370,24 @@
                         @php
                             $mData = $m->only(['fonction', 'fonction_precision', 'prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone', 'observations', 'qualite', 'origine']);
                             $mData['personne'] = $m->personKey();
+                            $mData['photo_url'] = \App\Support\SelectionFiche::photoUrl($m);
+                            $miss = $missDelegues[$m->id] ?? [];
                         @endphp
-                        <tr>
+                        <tr class="js-person" data-missing="{{ implode(' ', $miss) }}">
                             <td><span class="badge {{ $m->fonction === 'chef' ? 'bg-primary' : 'bg-light text-dark border' }}">{{ $m->fonctionLabel() }}</span></td>
                             <td>
-                                <span class="fw-semibold">{{ $m->fullName() }}</span>
-                                @if($m->origine)<span class="badge {{ ['bureau' => 'bg-primary-subtle text-primary-emphasis', 'maitre' => 'bg-success-subtle text-success-emphasis', 'disciple' => 'bg-secondary-subtle text-secondary-emphasis'][$m->origine] ?? 'bg-light' }} ms-1">{{ __($L . 'kind_' . $m->origine) }}</span>@endif
-                                @if($m->qualite)<div class="small text-muted">{{ $m->qualite }}</div>@endif
-                                @if($m->observations)<div class="small text-muted fst-italic">{{ $m->observations }}</div>@endif
+                                <div class="d-flex align-items-center gap-2">
+                                    {!! $thumb($m) !!}
+                                    <div>
+                                        <span class="fw-semibold">{{ $m->fullName() }}</span>
+                                        @if($m->origine)<span class="badge {{ ['bureau' => 'bg-primary-subtle text-primary-emphasis', 'maitre' => 'bg-success-subtle text-success-emphasis', 'disciple' => 'bg-secondary-subtle text-secondary-emphasis'][$m->origine] ?? 'bg-light' }} ms-1">{{ __($L . 'kind_' . $m->origine) }}</span>@endif
+                                        @if($m->qualite)<div class="small text-muted">{{ $m->qualite }}</div>@endif
+                                        @if($m->observations)<div class="small text-muted fst-italic">{{ $m->observations }}</div>@endif
+                                        @if($miss)
+                                            <div class="mt-1">@foreach($miss as $k)<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1 {{ $canEdit ? 'js-complete' : '' }}" @if($canEdit) role="button" title="{{ __($L . 'complete_hint') }}" @endif><i class="fas fa-circle-exclamation me-1"></i>{{ __($L . 'miss_' . $k) }}</span>@endforeach</div>
+                                        @endif
+                                    </div>
+                                </div>
                             </td>
                             <td class="small">{{ $m->gradeLabel() ?? '—' }}</td>
                             <td class="small">{{ $m->numero_licence ?? '—' }}</td>
@@ -348,7 +413,7 @@
 @if($canEdit)
 <div class="modal fade" id="athleteModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <form method="POST" action="{{ route('admin.selections.athletes.store', $selection) }}" class="modal-content" id="athleteForm" data-store="{{ route('admin.selections.athletes.store', $selection) }}">
+        <form method="POST" action="{{ route('admin.selections.athletes.store', $selection) }}" class="modal-content" id="athleteForm" enctype="multipart/form-data" data-store="{{ route('admin.selections.athletes.store', $selection) }}">
             @csrf
             <input type="hidden" name="_method" value="POST" id="athleteMethod">
             <input type="hidden" name="disciple_id" id="fDisciple">
@@ -383,6 +448,15 @@
                         <label class="form-label small mb-1">{{ __($L . 'equipe') }}</label>
                         <input type="text" name="equipe" class="form-control form-control-sm" maxlength="60" placeholder="{{ __($L . 'equipe_placeholder') }}" list="equipesList" title="{{ __($L . 'equipe_help') }}">
                         <datalist id="equipesList">@foreach($all->where('epreuve', 'forme')->pluck('equipe')->filter()->unique() as $eq)<option value="{{ $eq }}">@endforeach</datalist>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-3 mb-2 p-2 rounded border border-dashed">
+                    <img src="" alt="" class="rounded border js-photo-preview d-none" style="width:72px;height:88px;object-fit:cover;">
+                    <span class="rounded border bg-light text-muted d-inline-flex align-items-center justify-content-center js-photo-empty" style="width:72px;height:88px;"><i class="fas fa-camera fa-lg"></i></span>
+                    <div class="flex-grow-1">
+                        <label class="form-label small mb-1">{{ __($L . 'photo') }}</label>
+                        <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input">
+                        <div class="form-text">{{ __($L . 'photo_help') }}</div>
                     </div>
                 </div>
                 <div class="row g-2">
@@ -446,7 +520,7 @@
 </div>
 <div class="modal fade" id="delegueModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form method="POST" action="{{ route('admin.selections.delegues.store', $selection) }}" class="modal-content" id="delegueForm" data-store="{{ route('admin.selections.delegues.store', $selection) }}">
+        <form method="POST" action="{{ route('admin.selections.delegues.store', $selection) }}" class="modal-content" id="delegueForm" enctype="multipart/form-data" data-store="{{ route('admin.selections.delegues.store', $selection) }}">
             @csrf
             <input type="hidden" name="_method" value="POST">
             <input type="hidden" name="_form" value="delegue">
@@ -463,6 +537,15 @@
                     <div class="list-group position-absolute w-100 shadow-sm d-none js-picker-list" style="z-index: 10; max-height: 260px; overflow-y: auto;"></div>
                     <div class="small mt-1 d-none js-linked"><span class="badge js-linked-kind"></span> <span class="js-linked-text"></span> <button type="button" class="btn btn-link btn-sm p-0 ms-1 js-unlink">{{ __($L . 'unlink') }}</button></div>
                     <div class="form-text js-free-hint">{{ __($L . 'person_free') }}</div>
+                </div>
+                <div class="d-flex align-items-center gap-3 mb-2 p-2 rounded border border-dashed">
+                    <img src="" alt="" class="rounded border js-photo-preview d-none" style="width:72px;height:88px;object-fit:cover;">
+                    <span class="rounded border bg-light text-muted d-inline-flex align-items-center justify-content-center js-photo-empty" style="width:72px;height:88px;"><i class="fas fa-camera fa-lg"></i></span>
+                    <div class="flex-grow-1">
+                        <label class="form-label small mb-1">{{ __($L . 'photo') }}</label>
+                        <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input">
+                        <div class="form-text">{{ __($L . 'photo_help') }}</div>
+                    </div>
                 </div>
                 <div class="row g-2">
                     <div class="col-6">
@@ -542,6 +625,24 @@
 @endphp
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // ---- Photo : aperçu de celle de la fiche, puis de celle choisie ----
+    window.showPhoto = function (f, url) {
+        var img = f.querySelector('.js-photo-preview'), empty = f.querySelector('.js-photo-empty');
+        img.src = url || ''; img.classList.toggle('d-none', !url); empty.classList.toggle('d-none', !!url);
+    };
+    document.querySelectorAll('.js-photo-input').forEach(function (input) {
+        input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (file) showPhoto(input.form, URL.createObjectURL(file));
+        });
+    });
+    // Un manque cliqué ouvre la fiche à compléter.
+    document.querySelectorAll('.js-complete').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var btn = b.closest('tr').querySelector('.js-edit, .js-edit-delegue');
+            if (btn) btn.click();
+        });
+    });
     var T = { add: @json(__($L . 'add_athlete')), edit: @json(__($L . 'edit_athlete')) };
     var PRESETS = @json($presets);
     var YEAR = {{ $year }};
@@ -564,6 +665,7 @@ document.addEventListener('DOMContentLoaded', function () {
         toggleEpreuve();
         document.getElementById('fDisciple').value = data.disciple_id || '';
         document.getElementById('fPersonne').value = data.personne || '';
+        showPhoto(form, data.photo_url);
         // Catégorie déjà saisie (modification) : gardée telle quelle ; sinon proposée.
         form.elements.groupe.dataset.manual = data.groupe ? '1' : '';
         form.elements.categorie.dataset.manual = data.categorie ? '1' : '';
@@ -705,6 +807,7 @@ document.addEventListener('DOMContentLoaded', function () {
         dFields.forEach(function (f) { dForm.elements[f].value = data[f] != null ? data[f] : ''; });
         if (!dForm.elements.fonction.value) dForm.elements.fonction.value = 'coach';
         dForm.elements.personne.value = data.personne || '';
+        showPhoto(dForm, data.photo_url);
         var p = data.personne && PEOPLE.find(function (x) { return x.key === data.personne; });
         showLinked(data.personne ? (p ? p.kind : data.origine) : null, p ? p.qualite : data.qualite);
         dForm.action = url || dForm.dataset.store;
@@ -746,4 +849,32 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endif
+<script>
+// Filtre des fiches : tout le monde, les incomplètes, ou un manque précis (photo, naissance…).
+document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('.js-miss');
+    if (!buttons.length) return;
+    function apply(miss) {
+        document.querySelectorAll('tr.js-person').forEach(function (tr) {
+            var list = (tr.dataset.missing || '').split(' ').filter(Boolean);
+            tr.classList.toggle('d-none', miss === 'any' ? !list.length : (miss ? list.indexOf(miss) === -1 : false));
+        });
+        // En-têtes de catégorie sans personne affichée : masqués aussi.
+        document.querySelectorAll('tr.table-group-divider').forEach(function (head) {
+            var any = false, next = head.nextElementSibling;
+            while (next && !next.classList.contains('table-group-divider')) {
+                if (next.classList.contains('js-person') && !next.classList.contains('d-none')) { any = true; break; }
+                next = next.nextElementSibling;
+            }
+            head.classList.toggle('d-none', !any);
+        });
+        buttons.forEach(function (b) { b.classList.toggle('active', b.dataset.miss === miss); });
+        try { sessionStorage.setItem('selection-miss-{{ $selection->id }}', miss); } catch (e) {}
+    }
+    buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.miss); }); });
+    var saved = null;
+    try { saved = sessionStorage.getItem('selection-miss-{{ $selection->id }}'); } catch (e) {}
+    if (saved && document.querySelector('.js-miss[data-miss="' + saved + '"]')) apply(saved);
+});
+</script>
 @endsection

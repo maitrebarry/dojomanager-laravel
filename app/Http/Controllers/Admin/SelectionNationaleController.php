@@ -16,6 +16,7 @@ use App\Models\SelectionNationale;
 use App\Services\Competition\KnownAthletes;
 use App\Services\Competition\Prospection;
 use App\Support\Discipline;
+use App\Support\SelectionFiche;
 use App\Support\ImageCarte;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -96,7 +97,9 @@ class SelectionNationaleController extends Controller
         $this->guard($selection, $user);
         $candidates = $this->canEdit($selection, $user) ? $this->athleteCandidates($selection) : collect();
         $completed = $this->completeFromKnown($selection, $candidates);
-        $selection->load(['ligue', 'competition', 'athletes.salle', 'athletes.grade', 'athletes.sourceCompetition', 'delegues.grade']);
+        $selection->load(['ligue', 'competition', 'athletes.salle', 'athletes.grade', 'athletes.sourceCompetition',
+            'athletes.disciple:id,photo', 'athletes.user:id,avatar', 'athletes.ceintureNoire:id,photo_path',
+            'delegues.grade', 'delegues.disciple:id,photo', 'delegues.user:id,avatar']);
         $profile = Discipline::forFederation($selection->federation);
 
         return view('admin.selections.show', [
@@ -247,6 +250,7 @@ class SelectionNationaleController extends Controller
             throw ValidationException::withMessages(['nom' => __('messages.selections.duplicate', ['name' => $data['prenom'] . ' ' . mb_strtoupper($data['nom'])])]);
         }
         $athlete = $selection->athletes()->create($data + ['source' => 'manuel']);
+        $this->saveFiche($request, $athlete);
         $warning = $this->teamWarning($selection, $athlete);
 
         return redirect()->route('admin.selections.show', [$selection, '#a' . $athlete->id])
@@ -265,6 +269,7 @@ class SelectionNationaleController extends Controller
             throw ValidationException::withMessages(['nom' => __('messages.selections.duplicate', ['name' => $data['prenom'] . ' ' . mb_strtoupper($data['nom'])])]);
         }
         $athlete->update($data);
+        $this->saveFiche($request, $athlete);
 
         return redirect()->route('admin.selections.show', [$selection, '#a' . $athlete->id])
             ->with('success', __('messages.selections.athlete_updated', ['name' => $athlete->fullName()]));
@@ -286,6 +291,7 @@ class SelectionNationaleController extends Controller
         $this->guardEdit($selection, $request->user());
         $data = $this->validateDelegue($request, $selection);
         $delegue = $selection->delegues()->create($data);
+        $this->saveFiche($request, $delegue);
 
         return redirect()->route('admin.selections.show', [$selection, '#delegation'])
             ->with('success', __('messages.selections.delegue_added', ['name' => $delegue->fullName()]));
@@ -296,6 +302,7 @@ class SelectionNationaleController extends Controller
         $this->guardEdit($selection, $request->user());
         abort_unless($delegue->selection_id === $selection->id, 404);
         $delegue->update($this->validateDelegue($request, $selection));
+        $this->saveFiche($request, $delegue);
 
         return redirect()->route('admin.selections.show', [$selection, '#delegation'])
             ->with('success', __('messages.selections.delegue_updated', ['name' => $delegue->fullName()]));
@@ -500,7 +507,9 @@ class SelectionNationaleController extends Controller
             'numero_licence' => ['nullable', 'string', 'max:50'],
             'telephone' => ['nullable', 'string', 'max:40'],
             'observations' => ['nullable', 'string', 'max:255'],
+            'photo_file' => ['nullable', 'image', 'max:5120'],
         ]);
+        unset($data['photo_file']);
 
         // Personne choisie (bureau, maître ou disciple de la ligue) : vérifiée ici, jamais crue sur parole.
         $key = $data['personne'] ?? null;
@@ -588,6 +597,17 @@ class SelectionNationaleController extends Controller
         return $people;
     }
 
+    /** Photo déposée (sur la fiche d'origine) et cases vides de la fiche complétées. */
+    private function saveFiche(Request $request, SelectionAthlete|SelectionDelegue $person): void
+    {
+        $person->refresh();
+        if ($request->hasFile('photo_file')) {
+            SelectionFiche::storePhoto($person, $request->file('photo_file'));
+            $person->refresh();
+        }
+        SelectionFiche::completeFiche($person);
+    }
+
     /**
      * Cartes de licence régionale des sélectionnés et de la délégation : liens vers l'atelier des
      * cartes (disciples, comptes, ceintures noires), et personnes sans fiche (pas de carte).
@@ -652,9 +672,16 @@ class SelectionNationaleController extends Controller
                         'date_inscription' => now()->toDateString(),
                         'salle_id' => $salleId,
                         'nmle' => \App\Support\MatriculeGenerator::nextForLigue($ligue),
+                        'photo' => $athlete->photo,
                     ]);
                     $disciples->push($disciple);
                     $created++;
+                }
+                if ($athlete->photo && ! $disciple->photo) {
+                    $disciple->update(['photo' => $athlete->photo]);
+                }
+                if ($athlete->photo && $disciple->photo === $athlete->photo) {
+                    $athlete->photo = null; // la photo appartient désormais à la fiche
                 }
                 $athlete->disciple_id = $disciple->id;
                 $athlete->numero_licence ??= $disciple->nmle;
@@ -880,7 +907,9 @@ class SelectionNationaleController extends Controller
             'telephone' => ['nullable', 'string', 'max:40'],
             'statut' => ['required', Rule::in(['titulaire', 'remplacant'])],
             'observations' => ['nullable', 'string', 'max:255'],
+            'photo_file' => ['nullable', 'image', 'max:5120'],
         ]);
+        unset($data['photo_file']);
 
         // Personne choisie (disciple, ceinture noire, combattant déjà inscrit) : vérifiée ici,
         // ses infos complètent les champs laissés vides.

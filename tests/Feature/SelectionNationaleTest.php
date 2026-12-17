@@ -228,6 +228,60 @@ class SelectionNationaleTest extends TestCase
         $this->actingAs($this->fedUser)->post(route('admin.selections.fiches', $selection))->assertForbidden();
     }
 
+    public function test_missing_infos_and_photos_are_shown_and_completed(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $salle = Salle::first();
+        $selection = SelectionNationale::create(['ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'titre' => 'National']);
+        $this->awa->update(['date_naissance' => '2004-01-01', 'telephone' => null]);
+        $sans = Salle::sansSalleFor($this->ligue->id);
+        $koro = Disciple::create(['prenom' => 'Koro', 'nom' => 'DIARRA', 'sexe' => 'F', 'date_inscription' => now()->toDateString(), 'salle_id' => $sans->id, 'nmle' => 'SEG-0002']);
+        $awa = $selection->athletes()->create(['epreuve' => 'combat', 'disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'statut' => 'titulaire', 'source' => 'manuel']);
+        $libre = $selection->athletes()->create(['epreuve' => 'combat', 'prenom' => 'Sali', 'nom' => 'KEITA', 'sexe' => 'F', 'statut' => 'titulaire', 'source' => 'manuel']);
+        $chef = $selection->delegues()->create(['fonction' => 'chef', 'prenom' => 'Bakary', 'nom' => 'SIDIBE']);
+
+        // Ce qui manque est affiché, avec le compteur de fiches complètes.
+        $this->assertContains('photo', \App\Support\SelectionFiche::missing($awa->fresh()));
+        $this->assertContains('fiche', \App\Support\SelectionFiche::missing($libre));
+        $this->assertSame(['fiche', 'photo', 'grade', 'telephone'], \App\Support\SelectionFiche::missing($chef));
+        $this->actingAs($this->ligueUser)->get(route('admin.selections.show', $selection))->assertOk()
+            ->assertSee(__('messages.selections.fiches_complete', ['done' => 0, 'total' => 3]))
+            ->assertSee('data-missing="fiche photo', false)
+            ->assertSee('name="photo_file"', false);
+
+        // Photo et infos saisies dans la sélection : sur la fiche du disciple (pour sa carte).
+        $base = ['epreuve' => 'combat', 'statut' => 'titulaire', 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'poids' => 55, 'salle_id' => $salle->id];
+        $this->put(route('admin.selections.athletes.update', [$selection, $awa]), $base + ['date_naissance' => '2004-03-02', 'telephone' => '70112233',
+            'photo_file' => \Illuminate\Http\UploadedFile::fake()->image('awa.jpg', 300, 400)])->assertSessionHas('success');
+        $fiche = $this->awa->fresh();
+        $this->assertNotNull($fiche->photo);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($fiche->photo);
+        $this->assertSame(['70112233', '2004-03-02'], [$fiche->telephone, $fiche->date_naissance->toDateString()]);
+        $this->assertNull($awa->fresh()->photo);
+
+        // Disciple en attente dans « SANS SALLE » : rejoint la salle choisie dans la sélection.
+        $k = $selection->athletes()->create(['epreuve' => 'combat', 'disciple_id' => $koro->id, 'prenom' => 'Koro', 'nom' => 'DIARRA', 'sexe' => 'F', 'statut' => 'titulaire', 'source' => 'manuel']);
+        $this->put(route('admin.selections.athletes.update', [$selection, $k]), ['prenom' => 'Koro', 'nom' => 'DIARRA'] + $base)->assertSessionHas('success');
+        $this->assertSame($salle->id, $koro->fresh()->salle_id);
+
+        // Sans fiche : photo gardée dans la sélection, puis reprise par la fiche créée.
+        $this->put(route('admin.selections.athletes.update', [$selection, $libre]), ['prenom' => 'Sali', 'nom' => 'KEITA'] + $base + ['photo_file' => \Illuminate\Http\UploadedFile::fake()->image('sali.png')])->assertSessionHas('success');
+        $photo = $libre->fresh()->photo;
+        $this->assertStringStartsWith('selections/', $photo);
+        $this->post(route('admin.selections.fiches', $selection))->assertSessionHas('success');
+        $libre->refresh();
+        $this->assertSame($photo, $libre->disciple->photo);
+        $this->assertNull($libre->photo);
+
+        // Délégation en saisie libre : photo gardée sur le membre ; une image est exigée.
+        $this->put(route('admin.selections.delegues.update', [$selection, $chef]), ['fonction' => 'chef', 'prenom' => 'Bakary', 'nom' => 'SIDIBE', 'telephone' => '66000000',
+            'photo_file' => \Illuminate\Http\UploadedFile::fake()->image('chef.jpg')])->assertSessionHas('success');
+        $this->assertNotNull($chef->fresh()->photo);
+        $this->assertSame(['fiche', 'grade'], \App\Support\SelectionFiche::missing($chef->fresh()));
+        $this->put(route('admin.selections.delegues.update', [$selection, $chef]), ['fonction' => 'chef', 'prenom' => 'Bakary', 'nom' => 'SIDIBE',
+            'photo_file' => \Illuminate\Http\UploadedFile::fake()->create('cv.pdf', 10, 'application/pdf')])->assertSessionHasErrors('photo_file');
+    }
+
     public function test_competition_over_two_days(): void
     {
         $this->actingAs($this->fedUser)->put(route('admin.competitions.update', $this->national), ['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21'])

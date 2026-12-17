@@ -550,6 +550,12 @@ accompagne :
    seules les licences payées de l'année s'impriment). Un sélectionné sans fiche est signalé ;
    « Créer leurs fiches » lui crée une fiche disciple (salle de son club, sinon « SANS SALLE »,
    matricule de la ligue) et relie ses inscriptions aux compétitions.
+   **Fiches à compléter** : chaque sélectionné et membre de la délégation montre sa photo et,
+   en rouge, ce qui lui manque (photo, naissance, sexe, grade, licence, téléphone, club, poids,
+   fiche). Un compteur « fiches complètes » et des filtres (incomplètes, sans photo…) aident à
+   tout renseigner ; un clic sur un manque ouvre la fiche. La photo déposée est enregistrée
+   sur la fiche d'origine (disciple, ceinture noire, compte) pour la carte de licence, et ce
+   qui est saisi complète les cases vides de cette fiche.
 4. **Délégation** : chef de délégation, coachs, arbitres, médecin, officiels, chacun avec
    grade, licence et téléphone. Un membre se choisit parmi le bureau de la ligue, les
    maîtres des salles ou les disciples (sa qualité est reprise : « Maître — Nieleni »,

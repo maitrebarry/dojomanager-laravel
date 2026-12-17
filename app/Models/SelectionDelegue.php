@@ -13,12 +13,22 @@ class SelectionDelegue extends Model
 
     protected $fillable = [
         'selection_id', 'disciple_id', 'origine', 'user_id', 'maitre_id', 'fonction', 'fonction_precision',
-        'qualite', 'prenom', 'nom', 'sexe', 'grade_id', 'grade_libelle', 'numero_licence', 'telephone', 'observations',
+        'qualite', 'prenom', 'nom', 'sexe', 'grade_id', 'grade_libelle', 'numero_licence', 'telephone', 'photo', 'observations',
     ];
 
     public function selection(): BelongsTo
     {
         return $this->belongsTo(SelectionNationale::class, 'selection_id');
+    }
+
+    public function disciple(): BelongsTo
+    {
+        return $this->belongsTo(Disciple::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function grade(): BelongsTo

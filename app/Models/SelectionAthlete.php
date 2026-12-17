@@ -24,7 +24,7 @@ class SelectionAthlete extends Model
         'selection_id', 'disciple_id', 'user_id', 'ceinture_noire_id', 'source', 'epreuve', 'forme_type', 'equipe', 'source_competition_id', 'source_athlete_id',
         'resultat', 'victoires', 'resultat_libelle', 'prenom', 'nom', 'sexe', 'date_naissance',
         'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id',
-        'numero_licence', 'telephone', 'statut', 'observations',
+        'numero_licence', 'telephone', 'photo', 'statut', 'observations',
     ];
 
     protected $casts = [
@@ -40,6 +40,16 @@ class SelectionAthlete extends Model
     public function disciple(): BelongsTo
     {
         return $this->belongsTo(Disciple::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function ceintureNoire(): BelongsTo
+    {
+        return $this->belongsTo(CeintureNoireManuelle::class);
     }
 
     public function salle(): BelongsTo
