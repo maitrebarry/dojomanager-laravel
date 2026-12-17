@@ -89,6 +89,24 @@ Route::middleware('auth')->group(function () {
         Route::post('licences/signature', [LicenceController::class, 'signatureSave'])->name('licences.signature.save');
 
         // Cartes de licence de la salle payantes : tarif de la salle, paiement groupé, reçus
+        // Sélection nationale de la ligue (prospection des combats, ajout manuel, envoi, inscription).
+        Route::get('selections', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'index'])->name('selections.index');
+        Route::post('selections', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'store'])->name('selections.store');
+        Route::get('selections/{selection}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'show'])->name('selections.show');
+        Route::put('selections/{selection}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'update'])->name('selections.update');
+        Route::delete('selections/{selection}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'destroy'])->name('selections.destroy');
+        Route::get('selections/{selection}/prospection', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'prospection'])->name('selections.prospection');
+        Route::post('selections/{selection}/prospection', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'addFromCombats'])->name('selections.prospection.add');
+        Route::post('selections/{selection}/athletes', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'storeAthlete'])->name('selections.athletes.store');
+        Route::put('selections/{selection}/athletes/{athlete}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'updateAthlete'])->name('selections.athletes.update');
+        Route::delete('selections/{selection}/athletes/{athlete}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'destroyAthlete'])->name('selections.athletes.destroy');
+        Route::post('selections/{selection}/delegation', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'storeDelegue'])->name('selections.delegues.store');
+        Route::put('selections/{selection}/delegation/{delegue}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'updateDelegue'])->name('selections.delegues.update');
+        Route::delete('selections/{selection}/delegation/{delegue}', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'destroyDelegue'])->name('selections.delegues.destroy');
+        Route::post('selections/{selection}/envoyer', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'send'])->name('selections.send');
+        Route::post('selections/{selection}/reprendre', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'reopen'])->name('selections.reopen');
+        Route::post('selections/{selection}/inscrire', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'register'])->name('selections.register');
+        Route::get('selections/{selection}/pdf', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'pdf'])->name('selections.pdf');
         Route::get('cartes-salle', [\App\Http\Controllers\Admin\CarteSalleController::class, 'index'])->name('cartes-salle.index');
         Route::post('cartes-salle/tarif', [\App\Http\Controllers\Admin\CarteSalleController::class, 'saveTarif'])->name('cartes-salle.tarif');
         Route::post('cartes-salle/paiement', [\App\Http\Controllers\Admin\CarteSalleController::class, 'pay'])->name('cartes-salle.pay');

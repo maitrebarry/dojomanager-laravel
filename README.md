@@ -517,6 +517,34 @@ régionale :
 
 Tables : `carte_salle_tarifs`, `carte_salle_paiements` (à migrer sur le serveur).
 
+### 5.20. Sélection nationale de la ligue
+
+Menu **Sélection nationale** (ligue et fédération). La ligue choisit les combattants qui la
+représenteront à la compétition nationale de la fédération, avec la délégation qui les
+accompagne :
+
+1. **Nouvelle sélection** : intitulé, compétition nationale visée (si la fédération l'a déjà
+   créée), date et lieu.
+2. **Prospection des combats** : pour une compétition de la ligue, chaque catégorie est
+   classée (or, argent, bronze, puis les autres par nombre de victoires), avec la pesée et le
+   club. On coche les athlètes à retenir, comme titulaires ou remplaçants. Résultat, pesée,
+   catégorie et fiche du disciple (licence, grade, salle) sont repris.
+3. **Ajout manuel** : toutes les infos d'une compétition (identité, naissance, poids,
+   catégorie d'âge et de poids, salle ou club, grade, n° de licence, téléphone, statut). On
+   peut partir d'un disciple de la ligue. La catégorie est proposée d'après la date de
+   naissance, le sexe et le poids. Une même personne n'est jamais ajoutée deux fois.
+4. **Délégation** : chef de délégation, coachs, arbitres, médecin, officiels, chacun avec
+   grade, licence et téléphone.
+5. **Envoi à la fédération** : la liste n'est plus modifiable. La ligue peut la reprendre,
+   ou la fédération la renvoyer pour correction.
+6. **Inscription** (fédération) : les titulaires (et les remplaçants si on le coche) sont
+   inscrits dans la compétition nationale, avec la ligue comme club et leur catégorie
+   d'âge, prêts pour la pesée et le tirage.
+
+Le **PDF** liste les athlètes par catégorie et la délégation, avec la signature et le cachet
+du président de la ligue. Tables : `selections_nationales`, `selection_athletes`,
+`selection_delegues`.
+
 ## 6. Structure du projet
 
 ```text

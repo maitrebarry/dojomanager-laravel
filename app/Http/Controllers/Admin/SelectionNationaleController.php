@@ -1,0 +1,591 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\Competition;
+use App\Models\CompetitionAthlete;
+use App\Models\Disciple;
+use App\Models\Grade;
+use App\Models\Ligue;
+use App\Models\Salle;
+use App\Models\SelectionAthlete;
+use App\Models\SelectionDelegue;
+use App\Models\SelectionNationale;
+use App\Services\Competition\KnownAthletes;
+use App\Services\Competition\Prospection;
+use App\Support\Discipline;
+use App\Support\ImageCarte;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * Sélection nationale : la ligue choisit les combattants qui la représenteront à la
+ * compétition nationale de la fédération, d'après les combats de ses compétitions
+ * (prospection) ou par ajout manuel, puis envoie sa liste. La fédération la consulte,
+ * la renvoie pour correction ou inscrit les athlètes dans sa compétition nationale.
+ */
+class SelectionNationaleController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth');
+        $this->middleware('admin');
+        $this->middleware('role:ligue,federation');
+    }
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $selections = SelectionNationale::visibleTo($user)
+            ->with(['ligue', 'competition'])
+            ->withCount([
+                'athletes',
+                'delegues',
+                'athletes as titulaires_count' => fn ($q) => $q->where('statut', 'titulaire'),
+            ])
+            // La fédération ne voit que les listes envoyées par ses ligues.
+            ->when($this->isFederation($user), fn ($q) => $q->where('statut', '!=', 'brouillon'))
+            ->orderByDesc('created_at')
+            ->get();
+
+        return view('admin.selections.index', [
+            'selections' => $selections,
+            'canCreate' => $this->canCreate($user),
+            'ligues' => $user->isSuperAdmin() ? Ligue::orderBy('nom')->get(['id', 'nom', 'federation_id']) : collect(),
+            'nationales' => $this->nationalCompetitions($user->scopeContext()['federation_id'], $user),
+            'page_title' => __('messages.selections.title'),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($this->canCreate($user), 403);
+        $context = $user->scopeContext();
+        $data = $this->validateInfos($request);
+
+        $ligue = $context['ligue_id'] ? Ligue::find($context['ligue_id']) : null;
+        if (! $ligue && $user->isSuperAdmin()) {
+            $ligue = Ligue::find($request->validate(['ligue_id' => ['required', 'integer', 'exists:ligues,id']])['ligue_id']);
+        }
+        abort_unless($ligue, 403);
+        $this->checkNational($data['competition_id'] ?? null, $ligue->federation_id);
+
+        $selection = SelectionNationale::create($data + [
+            'ligue_id' => $ligue->id,
+            'federation_id' => $ligue->federation_id,
+            'statut' => 'brouillon',
+            'created_by_user_id' => $user->id,
+        ]);
+
+        ActivityLog::log(action: 'create', subject: 'SelectionNationale', subjectId: $selection->id, description: 'Sélection nationale « ' . $selection->titre . ' » — ' . $ligue->nom);
+
+        return redirect()->route('admin.selections.show', $selection)->with('success', __('messages.selections.created'));
+    }
+
+    public function show(Request $request, SelectionNationale $selection): View
+    {
+        $user = $request->user();
+        $this->guard($selection, $user);
+        $selection->load(['ligue', 'competition', 'athletes.salle', 'athletes.grade', 'athletes.sourceCompetition', 'delegues.grade']);
+        $profile = Discipline::forFederation($selection->federation);
+
+        return view('admin.selections.show', [
+            'selection' => $selection,
+            'groups' => $this->grouped($selection, $profile),
+            'delegation' => $this->delegation($selection),
+            'canEdit' => $this->canEdit($selection, $user),
+            'isFederation' => $this->isFederation($user) || $user->isSuperAdmin(),
+            'isLigue' => $this->isLigueOf($selection, $user),
+            'salles' => Salle::where('ligue_id', $selection->ligue_id)->where('nom', '!=', Salle::SANS_SALLE)->orderBy('nom')->get(['id', 'nom']),
+            'grades' => Grade::where(fn ($q) => $q->whereNull('federation_id')->orWhere('federation_id', $selection->federation_id))
+                ->orderBy('type_grade')->orderByDesc('niveau')->get(['id', 'nom_grade', 'type_grade', 'niveau']),
+            'disciples' => $this->canEdit($selection, $user) ? $this->disciplesOf($selection) : collect(),
+            'presets' => $profile['presets'] ?? [],
+            'nationales' => $this->nationalCompetitions($selection->federation_id, $user),
+            'sources' => $this->sourceCompetitions($selection, $user),
+            'page_title' => $selection->titre,
+        ]);
+    }
+
+    public function update(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        $data = $this->validateInfos($request);
+        $this->checkNational($data['competition_id'] ?? null, $selection->federation_id);
+        $selection->update($data);
+
+        return back()->with('success', __('messages.selections.updated'));
+    }
+
+    public function destroy(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        $titre = $selection->titre;
+        $selection->delete();
+        ActivityLog::log(action: 'delete', subject: 'SelectionNationale', subjectId: $selection->id, description: 'Sélection nationale supprimée : ' . $titre);
+
+        return redirect()->route('admin.selections.index')->with('success', __('messages.selections.deleted'));
+    }
+
+    /** Prospection : classement des athlètes de chaque catégorie d'une compétition de la ligue. */
+    public function prospection(Request $request, SelectionNationale $selection): View|RedirectResponse
+    {
+        $user = $request->user();
+        $this->guardEdit($selection, $user);
+        $sources = $this->sourceCompetitions($selection, $user);
+        if ($sources->isEmpty()) {
+            return redirect()->route('admin.selections.show', $selection)->with('error', __('messages.selections.no_source'));
+        }
+        $competition = $sources->firstWhere('id', $request->integer('competition_id')) ?? $sources->first();
+        $selection->load('athletes');
+
+        return view('admin.selections.prospection', [
+            'selection' => $selection,
+            'sources' => $sources,
+            'competition' => $competition,
+            'categories' => Prospection::for($competition),
+            'taken' => $selection->athletes->pluck('source_athlete_id')->filter()->flip(),
+            'takenPeople' => $selection->athletes->map(fn ($a) => $a->personKey())->all(),
+            'page_title' => __('messages.selections.prospection'),
+        ]);
+    }
+
+    /** Ajoute les athlètes cochés à la prospection, avec leur résultat et leur pesée. */
+    public function addFromCombats(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $user = $request->user();
+        $this->guardEdit($selection, $user);
+        $data = $request->validate([
+            'competition_id' => ['required', 'integer'],
+            'athletes' => ['required', 'array', 'min:1'],
+            'athletes.*' => ['integer'],
+            'statut' => ['nullable', Rule::in(['titulaire', 'remplacant'])],
+        ], ['athletes.required' => __('messages.selections.none_checked')]);
+
+        $competition = $this->sourceCompetitions($selection, $user)->firstWhere('id', (int) $data['competition_id']);
+        abort_unless($competition, 403);
+
+        $rows = collect(Prospection::for($competition))->flatMap(fn ($c) => collect($c['rows'])->map(fn ($r) => $r + ['cat' => $c]))
+            ->keyBy(fn ($r) => $r['athlete']->id);
+        $existing = $selection->athletes()->get();
+        $added = 0;
+        $skipped = 0;
+        $year = $competition->referenceYear();
+
+        foreach ($data['athletes'] as $id) {
+            $row = $rows->get((int) $id);
+            if (! $row) {
+                continue;
+            }
+            $a = $row['athlete'];
+            $birthYear = $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null);
+            if ($this->alreadyIn($existing, $a->disciple_id, $a->prenom, $a->nom, $birthYear)) {
+                $skipped++;
+                continue;
+            }
+            $disciple = $a->disciple_id ? Disciple::with('salle')->find($a->disciple_id) : null;
+            $medal = __('messages.selections.result_' . $row['resultat']);
+            $created = $selection->athletes()->create([
+                'disciple_id' => $disciple?->id,
+                'source' => 'combat',
+                'source_competition_id' => $competition->id,
+                'source_athlete_id' => $a->id,
+                'resultat' => $row['resultat'],
+                'victoires' => $row['victoires'],
+                'resultat_libelle' => $medal . ' · ' . $row['cat']['label'] . ' · ' . $competition->nom,
+                'prenom' => $a->prenom,
+                'nom' => $a->nom,
+                'sexe' => $a->sexe ?: ($disciple?->sexe ?? $row['cat']['sexe']),
+                // Seul l'âge déclaré est connu : né « vers » le 1er janvier de cette année.
+                'date_naissance' => $a->date_naissance ?? $disciple?->date_naissance ?? ($birthYear ? "{$birthYear}-01-01" : null),
+                'poids' => $a->poids,
+                'groupe' => $row['cat']['groupe'],
+                'categorie' => $row['cat']['weight'],
+                'salle_id' => $disciple?->salle && ! $disciple->salle->isSansSalle() ? $disciple->salle_id : null,
+                'club' => $a->club ?: $disciple?->salle?->nom,
+                'grade_id' => $disciple?->grade_id,
+                'numero_licence' => $disciple?->nmle,
+                'telephone' => $disciple?->telephone,
+                'statut' => $data['statut'] ?? 'titulaire',
+            ]);
+            $existing->push($created);
+            $added++;
+        }
+
+        ActivityLog::log(action: 'update', subject: 'SelectionNationale', subjectId: $selection->id, description: $added . ' athlète(s) retenu(s) par prospection — ' . $competition->nom);
+
+        $message = trim(implode(' ', array_filter([
+            $added ? __('messages.selections.added', ['count' => $added]) : null,
+            $skipped ? __('messages.selections.already', ['count' => $skipped]) : null,
+        ])));
+
+        return redirect()->route('admin.selections.show', $selection)->with($added ? 'success' : 'error', $message ?: __('messages.selections.none_checked'));
+    }
+
+    /** Ajout manuel (éventuellement à partir d'un disciple de la ligue). */
+    public function storeAthlete(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        $data = $this->validateAthlete($request, $selection);
+        $year = isset($data['date_naissance']) ? (int) substr($data['date_naissance'], 0, 4) : null;
+        if ($this->alreadyIn($selection->athletes()->get(), $data['disciple_id'] ?? null, $data['prenom'], $data['nom'], $year)) {
+            throw ValidationException::withMessages(['nom' => __('messages.selections.duplicate', ['name' => $data['prenom'] . ' ' . mb_strtoupper($data['nom'])])]);
+        }
+        $athlete = $selection->athletes()->create($data + ['source' => 'manuel']);
+
+        return redirect()->route('admin.selections.show', [$selection, '#a' . $athlete->id])
+            ->with('success', __('messages.selections.athlete_added', ['name' => $athlete->fullName()]));
+    }
+
+    public function updateAthlete(Request $request, SelectionNationale $selection, SelectionAthlete $athlete): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        abort_unless($athlete->selection_id === $selection->id, 404);
+        $data = $this->validateAthlete($request, $selection);
+        $year = isset($data['date_naissance']) ? (int) substr($data['date_naissance'], 0, 4) : null;
+        $others = $selection->athletes()->whereKeyNot($athlete->id)->get();
+        if ($this->alreadyIn($others, $data['disciple_id'] ?? $athlete->disciple_id, $data['prenom'], $data['nom'], $year)) {
+            throw ValidationException::withMessages(['nom' => __('messages.selections.duplicate', ['name' => $data['prenom'] . ' ' . mb_strtoupper($data['nom'])])]);
+        }
+        $athlete->update($data);
+
+        return redirect()->route('admin.selections.show', [$selection, '#a' . $athlete->id])
+            ->with('success', __('messages.selections.athlete_updated', ['name' => $athlete->fullName()]));
+    }
+
+    public function destroyAthlete(Request $request, SelectionNationale $selection, SelectionAthlete $athlete): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        abort_unless($athlete->selection_id === $selection->id, 404);
+        $name = $athlete->fullName();
+        $athlete->delete();
+
+        return back()->with('success', __('messages.selections.athlete_removed', ['name' => $name]));
+    }
+
+    /** Ajoute un membre de la délégation (chef de délégation, coach, arbitre…). */
+    public function storeDelegue(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        $data = $this->validateDelegue($request, $selection);
+        $delegue = $selection->delegues()->create($data);
+
+        return redirect()->route('admin.selections.show', [$selection, '#delegation'])
+            ->with('success', __('messages.selections.delegue_added', ['name' => $delegue->fullName()]));
+    }
+
+    public function updateDelegue(Request $request, SelectionNationale $selection, SelectionDelegue $delegue): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        abort_unless($delegue->selection_id === $selection->id, 404);
+        $delegue->update($this->validateDelegue($request, $selection));
+
+        return redirect()->route('admin.selections.show', [$selection, '#delegation'])
+            ->with('success', __('messages.selections.delegue_updated', ['name' => $delegue->fullName()]));
+    }
+
+    public function destroyDelegue(Request $request, SelectionNationale $selection, SelectionDelegue $delegue): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        abort_unless($delegue->selection_id === $selection->id, 404);
+        $name = $delegue->fullName();
+        $delegue->delete();
+
+        return redirect()->route('admin.selections.show', [$selection, '#delegation'])
+            ->with('success', __('messages.selections.delegue_removed', ['name' => $name]));
+    }
+
+    /** La ligue envoie sa liste à la fédération (plus modifiable ensuite, sauf renvoi). */
+    public function send(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $this->guardEdit($selection, $request->user());
+        if (! $selection->athletes()->exists()) {
+            return back()->with('error', __('messages.selections.empty'));
+        }
+        $selection->update(['statut' => 'envoyee', 'envoyee_at' => now()]);
+        ActivityLog::log(action: 'update', subject: 'SelectionNationale', subjectId: $selection->id, description: 'Sélection nationale envoyée à la fédération : ' . $selection->titre);
+
+        return back()->with('success', __('messages.selections.sent'));
+    }
+
+    /** Remise en brouillon : la ligue la reprend, ou la fédération la renvoie pour correction. */
+    public function reopen(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $user = $request->user();
+        $this->guard($selection, $user);
+        abort_unless($selection->statut === 'envoyee' && ! $user->isReadOnly(), 403);
+        $selection->update(['statut' => 'brouillon', 'envoyee_at' => null]);
+        ActivityLog::log(action: 'update', subject: 'SelectionNationale', subjectId: $selection->id, description: 'Sélection nationale remise en brouillon : ' . $selection->titre);
+
+        return back()->with('success', __('messages.selections.reopened'));
+    }
+
+    /**
+     * La fédération inscrit les athlètes dans sa compétition nationale : chacun y arrive avec
+     * sa ligue comme club et son groupe d'âge, prêt pour la pesée et le tirage.
+     */
+    public function register(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $user = $request->user();
+        $this->guard($selection, $user);
+        abort_unless(($this->isFederation($user) || $user->isSuperAdmin()) && $selection->statut === 'envoyee', 403);
+        $data = $request->validate([
+            'competition_id' => ['required', 'integer'],
+            'remplacants' => ['nullable', 'boolean'],
+        ]);
+        $competition = $this->nationalCompetitions($selection->federation_id, $user)->firstWhere('id', (int) $data['competition_id']);
+        if (! $competition) {
+            throw ValidationException::withMessages(['competition_id' => __('messages.selections.national_invalid')]);
+        }
+
+        $competition->load('categories');
+        $groups = CompetitionController::groups($competition);
+        $club = $selection->ligue->nom;
+        $added = 0;
+        $already = 0;
+
+        DB::transaction(function () use ($selection, $competition, $groups, $club, $data, &$added, &$already) {
+            $year = $competition->referenceYear();
+            $current = $competition->allAthletes()->get()->map(fn ($a) => [
+                'key' => KnownAthletes::nameKey($a->prenom, $a->nom),
+                'year' => $a->date_naissance?->year ?? ($a->age ? $year - $a->age : null),
+                'disciple' => $a->disciple_id,
+            ]);
+            $athletes = $selection->athletes()->when(empty($data['remplacants']), fn ($q) => $q->where('statut', 'titulaire'))->get();
+            foreach ($athletes as $a) {
+                $person = $a->personKey();
+                if ($current->contains(fn ($c) => ($a->disciple_id && $c['disciple'] === $a->disciple_id) || KnownAthletes::samePerson($c, $person))) {
+                    $already++;
+                    continue;
+                }
+                $key = $a->groupe ? $a->groupe . '|' . ($a->sexe ?? '') : null;
+                CompetitionAthlete::create([
+                    'competition_id' => $competition->id,
+                    'disciple_id' => $a->disciple_id,
+                    'prenom' => $a->prenom,
+                    'nom' => $a->nom,
+                    'sexe' => in_array($a->sexe, ['M', 'F'], true) ? $a->sexe : null,
+                    'date_naissance' => $a->date_naissance,
+                    'club' => $club,
+                    'groupe' => $key && isset($groups[$key]) ? $key : null,
+                ]);
+                $current->push($person + ['disciple' => $a->disciple_id]);
+                $added++;
+            }
+            $selection->update(['statut' => 'inscrite', 'inscrite_at' => now(), 'competition_id' => $competition->id]);
+        });
+
+        ActivityLog::log(action: 'update', subject: 'SelectionNationale', subjectId: $selection->id, description: $added . ' athlète(s) de ' . $club . ' inscrit(s) à ' . $competition->nom);
+
+        return back()->with('success', trim(__('messages.selections.registered', ['count' => $added, 'competition' => $competition->nom])
+            . ($already ? ' ' . __('messages.selections.registered_already', ['count' => $already]) : '')));
+    }
+
+    /** Liste officielle des sélectionnés (PDF), signée par le président de la ligue. */
+    public function pdf(Request $request, SelectionNationale $selection)
+    {
+        $this->guard($selection, $request->user());
+        $selection->load(['ligue.federation', 'competition', 'athletes.salle', 'athletes.grade', 'delegues.grade']);
+        $profile = Discipline::forFederation($selection->federation);
+
+        $pdf = Pdf::loadView('admin.selections.pdf', [
+            'selection' => $selection,
+            'groups' => $this->grouped($selection, $profile),
+            'delegation' => $this->delegation($selection),
+            'official' => LicenceController::OFFICIAL,
+            'signature' => ImageCarte::fromPath($selection->ligue->signature_president, ImageCarte::SIGNATURE),
+            'cachet' => ImageCarte::fromPath($selection->ligue->cachet, ImageCarte::SIGNATURE),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->stream('selection-' . \Illuminate\Support\Str::slug($selection->ligue->nom . '-' . $selection->titre) . '.pdf');
+    }
+
+    // ---------------------------------------------------------------------------------
+
+    /** Athlètes rangés par catégorie : groupes d'âge (aînés d'abord), garçons puis filles, poids croissant. */
+    private function grouped(SelectionNationale $selection, array $profile)
+    {
+        $ageRank = collect($profile['presets'] ?? [])->map(fn ($p) => -($p['age_min'] ?? $p['age_max'] ?? 0))->all();
+
+        return $selection->athletes
+            ->sortBy(fn ($a) => [
+                $a->groupe ? ($ageRank[$a->groupe] ?? 0) : 1, (string) $a->groupe,
+                $a->sexe === 'M' ? 0 : ($a->sexe === 'F' ? 1 : 2),
+                $a->weightSort(), $a->statut === 'titulaire' ? 0 : 1, $a->nom, $a->prenom,
+            ])
+            ->groupBy(fn ($a) => $a->categoryLabel() ?: __('messages.selections.no_category'));
+    }
+
+    /** Délégation rangée par fonction (chef de délégation d'abord), puis par nom. */
+    private function delegation(SelectionNationale $selection)
+    {
+        return $selection->delegues->sortBy(fn ($d) => [$d->fonctionRank(), $d->nom, $d->prenom])->values();
+    }
+
+    private function validateDelegue(Request $request, SelectionNationale $selection): array
+    {
+        $data = $request->validate([
+            'disciple_id' => ['nullable', 'integer'],
+            'fonction' => ['required', Rule::in(SelectionDelegue::FONCTIONS)],
+            'fonction_precision' => ['nullable', 'string', 'max:80'],
+            'prenom' => ['required', 'string', 'max:120'],
+            'nom' => ['required', 'string', 'max:120'],
+            'sexe' => ['nullable', Rule::in(['M', 'F'])],
+            'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
+            'numero_licence' => ['nullable', 'string', 'max:50'],
+            'telephone' => ['nullable', 'string', 'max:40'],
+            'observations' => ['nullable', 'string', 'max:255'],
+        ]);
+        if (! empty($data['disciple_id'])) {
+            $disciple = Disciple::whereKey($data['disciple_id'])->whereHas('salle', fn ($q) => $q->where('ligue_id', $selection->ligue_id))->first();
+            if (! $disciple) {
+                throw ValidationException::withMessages(['disciple_id' => __('messages.selections.disciple_invalid')]);
+            }
+            $data['grade_id'] ??= $disciple->grade_id;
+            $data['numero_licence'] ??= $disciple->nmle;
+            $data['telephone'] ??= $disciple->telephone;
+        }
+
+        return $data;
+    }
+
+    private function alreadyIn($athletes, ?int $discipleId, string $prenom, string $nom, ?int $year): bool
+    {
+        $person = ['key' => KnownAthletes::nameKey($prenom, $nom), 'year' => $year];
+
+        return $athletes->contains(fn ($a) => ($discipleId && $a->disciple_id === $discipleId) || KnownAthletes::samePerson($a->personKey(), $person));
+    }
+
+    private function validateInfos(Request $request): array
+    {
+        return $request->validate([
+            'titre' => ['required', 'string', 'max:180'],
+            'competition_id' => ['nullable', 'integer'],
+            'date_competition' => ['nullable', 'date'],
+            'lieu' => ['nullable', 'string', 'max:180'],
+            'observations' => ['nullable', 'string', 'max:2000'],
+        ]);
+    }
+
+    private function validateAthlete(Request $request, SelectionNationale $selection): array
+    {
+        $data = $request->validate([
+            'disciple_id' => ['nullable', 'integer'],
+            'prenom' => ['required', 'string', 'max:120'],
+            'nom' => ['required', 'string', 'max:120'],
+            'sexe' => ['required', Rule::in(['M', 'F'])],
+            'date_naissance' => ['nullable', 'date', 'before:today'],
+            'lieu_naissance' => ['nullable', 'string', 'max:120'],
+            'poids' => ['nullable', 'numeric', 'min:10', 'max:250'],
+            'groupe' => ['nullable', 'string', 'max:60'],
+            'categorie' => ['nullable', 'string', 'max:40'],
+            'salle_id' => ['nullable', 'integer', Rule::exists('salles', 'id')->where('ligue_id', $selection->ligue_id)],
+            'club' => ['nullable', 'string', 'max:150'],
+            'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
+            'numero_licence' => ['nullable', 'string', 'max:50'],
+            'telephone' => ['nullable', 'string', 'max:40'],
+            'statut' => ['required', Rule::in(['titulaire', 'remplacant'])],
+            'observations' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        // Disciple choisi : il doit être de la ligue ; ses infos complètent les champs vides.
+        if (! empty($data['disciple_id'])) {
+            $disciple = Disciple::with('salle')->whereKey($data['disciple_id'])
+                ->whereHas('salle', fn ($q) => $q->where('ligue_id', $selection->ligue_id))->first();
+            if (! $disciple) {
+                throw ValidationException::withMessages(['disciple_id' => __('messages.selections.disciple_invalid')]);
+            }
+            $data['salle_id'] ??= $disciple->salle && ! $disciple->salle->isSansSalle() ? $disciple->salle_id : null;
+            $data['grade_id'] ??= $disciple->grade_id;
+            $data['numero_licence'] ??= $disciple->nmle;
+            $data['telephone'] ??= $disciple->telephone;
+            $data['date_naissance'] ??= $disciple->date_naissance?->toDateString();
+        }
+        if (! empty($data['salle_id']) && empty($data['club'])) {
+            $data['club'] = Salle::whereKey($data['salle_id'])->value('nom');
+        }
+
+        return $data;
+    }
+
+    /** Compétitions de la ligue (ses tournois de sélection) dont on peut prospecter les combats. */
+    private function sourceCompetitions(SelectionNationale $selection, $user)
+    {
+        return Competition::visibleTo($user)->where('ligue_id', $selection->ligue_id)
+            ->withCount('athletes')->orderByDesc('date_competition')->orderByDesc('id')->get();
+    }
+
+    /** Compétitions nationales : celles de la fédération, sans ligue. */
+    private function nationalCompetitions(?int $federationId, $user)
+    {
+        if (! $federationId) {
+            return collect();
+        }
+
+        return Competition::where('federation_id', $federationId)->whereNull('ligue_id')
+            ->orderByDesc('date_competition')->get(['id', 'nom', 'date_competition', 'lieu']);
+    }
+
+    private function checkNational(?int $competitionId, ?int $federationId): void
+    {
+        if ($competitionId && ! Competition::whereKey($competitionId)->where('federation_id', $federationId)->whereNull('ligue_id')->exists()) {
+            throw ValidationException::withMessages(['competition_id' => __('messages.selections.national_invalid')]);
+        }
+    }
+
+    /** Disciples de la ligue (choix rapide dans l'ajout manuel), sans les archivés. */
+    private function disciplesOf(SelectionNationale $selection)
+    {
+        return Disciple::with('salle:id,nom')
+            ->whereHas('salle', fn ($q) => $q->where('ligue_id', $selection->ligue_id))
+            ->whereNull('archived_at')
+            ->orderBy('nom')->orderBy('prenom')
+            ->get(['id', 'prenom', 'nom', 'sexe', 'date_naissance', 'salle_id', 'grade_id', 'nmle', 'telephone']);
+    }
+
+    private function role($user): string
+    {
+        return $user->role instanceof \App\Shared\Enums\UserRole ? $user->role->value : (string) $user->role;
+    }
+
+    private function isFederation($user): bool
+    {
+        return ! $user->isSuperAdmin() && $this->role($user) === 'federation';
+    }
+
+    private function isLigueOf(SelectionNationale $selection, $user): bool
+    {
+        return $user->isSuperAdmin() || ($this->role($user) === 'ligue' && (int) $user->scopeContext()['ligue_id'] === (int) $selection->ligue_id);
+    }
+
+    private function canCreate($user): bool
+    {
+        return $user->isSuperAdmin() || ($this->role($user) === 'ligue' && ! $user->isReadOnly() && $user->scopeContext()['ligue_id']);
+    }
+
+    private function canEdit(SelectionNationale $selection, $user): bool
+    {
+        return $selection->isEditable() && $this->isLigueOf($selection, $user) && ! $user->isReadOnly();
+    }
+
+    private function guard(SelectionNationale $selection, $user): void
+    {
+        abort_unless(SelectionNationale::visibleTo($user)->whereKey($selection->id)->exists(), 403, __('messages.out_of_scope'));
+        // Un brouillon reste à la ligue.
+        abort_if($this->isFederation($user) && $selection->statut === 'brouillon', 403, __('messages.out_of_scope'));
+    }
+
+    private function guardEdit(SelectionNationale $selection, $user): void
+    {
+        $this->guard($selection, $user);
+        abort_unless($this->canEdit($selection, $user), 403, __('messages.selections.locked'));
+    }
+}

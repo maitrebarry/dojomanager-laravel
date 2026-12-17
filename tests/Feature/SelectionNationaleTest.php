@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Combat;
+use App\Models\Competition;
+use App\Models\Disciple;
+use App\Models\Federation;
+use App\Models\Ligue;
+use App\Models\Salle;
+use App\Models\SelectionNationale;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Sélection nationale : la ligue retient ses combattants (prospection des combats d'une de ses
+ * compétitions ou ajout manuel), envoie la liste ; la fédération l'inscrit dans sa compétition.
+ */
+class SelectionNationaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Ligue $ligue;
+    private User $ligueUser;
+    private User $fedUser;
+    private Competition $tournoi;
+    private Competition $national;
+    private Disciple $awa;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(PermissionSeeder::class);
+        $federation = Federation::create(['nom' => 'Fédération test']);
+        $this->ligue = Ligue::create(['nom' => 'Ligue de Ségou', 'federation_id' => $federation->id]);
+        $salle = Salle::create(['nom' => 'Dojo A', 'ligue_id' => $this->ligue->id, 'active' => true]);
+        $this->awa = Disciple::create(['prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'date_naissance' => '2004-03-02',
+            'date_inscription' => now()->toDateString(), 'salle_id' => $salle->id, 'nmle' => 'SEG-0001']);
+
+        $this->ligueUser = User::factory()->create(['role' => 'ligue', 'ligue_id' => $this->ligue->id, 'federation_id' => $federation->id, 'status' => 'active', 'is_active' => true]);
+        $this->fedUser = User::factory()->create(['role' => 'federation', 'federation_id' => $federation->id, 'status' => 'active', 'is_active' => true]);
+        $this->ligueUser->grantPermissions(['COMPETITION_MANAGE']);
+        $this->fedUser->grantPermissions(['COMPETITION_MANAGE']);
+
+        // Tournoi de la ligue : une catégorie, finale jouée (Moussa bat Ibrahim).
+        $this->tournoi = Competition::create(['nom' => 'Open de Ségou', 'date_competition' => '2026-11-28', 'ligue_id' => $this->ligue->id, 'federation_id' => $federation->id]);
+        $cat = $this->tournoi->categories()->create(['groupe' => 'Seniors', 'sexe' => 'M', 'age_min' => 18, 'poids_max' => 68]);
+        $moussa = $this->tournoi->athletes()->create(['category_id' => $cat->id, 'prenom' => 'Moussa', 'nom' => 'KONE', 'sexe' => 'M', 'date_naissance' => '2002-01-10', 'poids' => 66.4]);
+        $ibrahim = $this->tournoi->athletes()->create(['category_id' => $cat->id, 'prenom' => 'Ibrahim', 'nom' => 'SANOGO', 'sexe' => 'M', 'age' => 22, 'poids' => 67.1]);
+        Combat::create(['tour' => 'Finale', 'competition_id' => $this->tournoi->id, 'category_id' => $cat->id, 'round' => 1, 'position' => 1,
+            'athlete1_id' => $moussa->id, 'athlete2_id' => $ibrahim->id, 'vainqueur_athlete_id' => $moussa->id]);
+
+        // Compétition nationale (fédération, sans ligue).
+        $this->national = Competition::create(['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'federation_id' => $federation->id]);
+        $this->national->categories()->create(['groupe' => 'Seniors', 'sexe' => 'M', 'age_min' => 18, 'poids_max' => 68]);
+    }
+
+    public function test_full_flow_prospection_manual_send_and_register(): void
+    {
+        $this->actingAs($this->ligueUser)->get(route('admin.selections.index'))->assertOk()->assertSee(__('messages.selections.new'));
+        $this->post(route('admin.selections.store'), ['titre' => 'National 2027', 'competition_id' => $this->national->id])->assertRedirect();
+        $selection = SelectionNationale::firstOrFail();
+        $this->assertSame('brouillon', $selection->statut);
+
+        // Prospection : Moussa (or, 1 victoire) avant Ibrahim (argent).
+        $this->get(route('admin.selections.prospection', $selection))->assertOk()
+            ->assertSeeInOrder(['Seniors garçons -68 kg', 'Moussa KONE', 'Ibrahim SANOGO']);
+        $ids = $this->tournoi->allAthletes()->orderBy('id')->pluck('id')->all();
+        $this->post(route('admin.selections.prospection.add', $selection), ['competition_id' => $this->tournoi->id, 'athletes' => [$ids[0]], 'statut' => 'titulaire'])
+            ->assertSessionHas('success');
+        $this->post(route('admin.selections.prospection.add', $selection), ['competition_id' => $this->tournoi->id, 'athletes' => $ids, 'statut' => 'remplacant'])
+            ->assertSessionHas('success', __('messages.selections.added', ['count' => 1]) . ' ' . __('messages.selections.already', ['count' => 1]));
+        $moussa = $selection->athletes()->where('nom', 'KONE')->first();
+        $this->assertSame(['combat', 'or', 1, 'Seniors', '-68 kg', 'titulaire'], [$moussa->source, $moussa->resultat, $moussa->victoires, $moussa->groupe, $moussa->categorie, $moussa->statut]);
+        // Seul l'âge est connu (22 ans en 2026) : né « vers » le 1er janvier 2004.
+        $this->assertSame('2004-01-01', $selection->athletes()->where('nom', 'SANOGO')->first()->date_naissance->toDateString());
+
+        // Ajout manuel à partir d'un disciple : licence et salle reprises de sa fiche ; doublon refusé.
+        $this->post(route('admin.selections.athletes.store', $selection), ['disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F',
+            'poids' => 56.2, 'groupe' => 'Seniors', 'categorie' => '-57 kg', 'statut' => 'titulaire'])->assertSessionHas('success');
+        $awa = $selection->athletes()->where('nom', 'BALLO')->first();
+        $this->assertSame(['SEG-0001', 'Dojo A', '2004-03-02'], [$awa->numero_licence, $awa->club, $awa->date_naissance->toDateString()]);
+        $this->post(route('admin.selections.athletes.store', $selection), ['prenom' => 'awa', 'nom' => 'Ballo', 'sexe' => 'F', 'statut' => 'titulaire'])->assertSessionHasErrors('nom');
+
+        // Délégation : chef (à partir d'un disciple, licence reprise) et coach ; ni inscrits au national ni doublés comme athlètes.
+        $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'coach', 'prenom' => 'Seydou', 'nom' => 'DIARRA', 'telephone' => '70000000'])->assertSessionHas('success');
+        $this->post(route('admin.selections.delegues.store', $selection), ['disciple_id' => $this->awa->id, 'fonction' => 'chef', 'prenom' => 'Awa', 'nom' => 'BALLO'])->assertSessionHas('success');
+        $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'inconnue', 'prenom' => 'X', 'nom' => 'Y'])->assertSessionHasErrors('fonction');
+        $this->assertSame('SEG-0001', $selection->delegues()->where('fonction', 'chef')->value('numero_licence'));
+        $coach = $selection->delegues()->where('fonction', 'coach')->first();
+        $this->put(route('admin.selections.delegues.update', [$selection, $coach]), ['fonction' => 'arbitre', 'prenom' => 'Seydou', 'nom' => 'DIARRA'])->assertSessionHas('success');
+        $this->assertSame('arbitre', $coach->fresh()->fonction);
+        $this->get(route('admin.selections.show', $selection))->assertSeeInOrder([__('messages.selections.delegation'), __('messages.selections.fonction_chef'), 'Awa BALLO', __('messages.selections.fonction_arbitre'), 'Seydou DIARRA']);
+
+        $this->get(route('admin.selections.show', $selection))->assertOk()->assertSeeInOrder(['Seniors garçons -68 kg', 'Moussa KONE', 'Seniors filles -57 kg', 'Awa BALLO']);
+        $this->get(route('admin.selections.pdf', $selection))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Brouillon : invisible pour la fédération.
+        $this->actingAs($this->fedUser)->get(route('admin.selections.show', $selection))->assertForbidden();
+
+        // Envoi : plus modifiable par la ligue.
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.send', $selection))->assertSessionHas('success');
+        $this->post(route('admin.selections.athletes.store', $selection), ['prenom' => 'X', 'nom' => 'Y', 'sexe' => 'M', 'statut' => 'titulaire'])->assertForbidden();
+        $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'coach', 'prenom' => 'X', 'nom' => 'Y'])->assertForbidden();
+
+        // Fédération : inscription des titulaires (Awa, Moussa), la ligue comme club.
+        $this->actingAs($this->fedUser)->get(route('admin.selections.index'))->assertOk()->assertSee('National 2027');
+        $this->get(route('admin.selections.show', $selection))->assertOk()->assertSee('Seydou DIARRA');
+        $this->post(route('admin.selections.register', $selection), ['competition_id' => $this->national->id])->assertSessionHas('success');
+        $inscrits = $this->national->allAthletes()->orderBy('nom')->get();
+        $this->assertSame(['BALLO', 'KONE'], $inscrits->pluck('nom')->all());
+        $this->assertSame(['Ligue de Ségou', 'Ligue de Ségou'], $inscrits->pluck('club')->all());
+        $this->assertSame([null, 'Seniors|M'], $inscrits->pluck('groupe')->all()); // pas de « Seniors filles » au national
+        $this->assertSame($this->awa->id, $inscrits->first()->disciple_id);
+        $this->assertSame('inscrite', $selection->fresh()->statut);
+    }
+
+    public function test_federation_can_send_back_and_maitre_has_no_access(): void
+    {
+        $selection = SelectionNationale::create(['ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'titre' => 'National', 'statut' => 'envoyee', 'envoyee_at' => now()]);
+        $this->actingAs($this->fedUser)->post(route('admin.selections.reopen', $selection))->assertSessionHas('success');
+        $this->assertSame('brouillon', $selection->fresh()->statut);
+        $this->post(route('admin.selections.store'), ['titre' => 'Par la fédération'])->assertForbidden();
+
+        $maitre = User::factory()->create(['role' => 'maitre', 'salle_id' => Salle::first()->id, 'status' => 'active', 'is_active' => true]);
+        $this->actingAs($maitre)->get(route('admin.selections.index'))->assertForbidden();
+
+        // Le menu apparaît pour la ligue.
+        $this->actingAs($this->ligueUser)->get(route('admin.selections.index'))->assertSee(route('admin.selections.index'), false)->assertSee(__('messages.selections.menu'));
+    }
+}
