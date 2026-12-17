@@ -28,7 +28,7 @@
         <div>
             <h5 class="fw-bold mb-1">{{ $competition->nom }}</h5>
             <div class="text-muted">
-                {{ optional($competition->date_competition)->format('d/m/Y') ?? '-' }}
+                {{ $competition->datesLabel() ?? '-' }}
                 @if($competition->lieu) · {{ $competition->lieu }} @endif
                 @if($competition->type) · <span class="badge bg-secondary">{{ $competition->type }}</span> @endif
             </div>

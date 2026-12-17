@@ -12,8 +12,8 @@ class SelectionDelegue extends Model
     public const FONCTIONS = ['chef', 'coach', 'arbitre', 'medecin', 'officiel', 'autre'];
 
     protected $fillable = [
-        'selection_id', 'disciple_id', 'fonction', 'fonction_precision', 'prenom', 'nom', 'sexe',
-        'grade_id', 'numero_licence', 'telephone', 'observations',
+        'selection_id', 'disciple_id', 'origine', 'user_id', 'maitre_id', 'fonction', 'fonction_precision',
+        'qualite', 'prenom', 'nom', 'sexe', 'grade_id', 'grade_libelle', 'numero_licence', 'telephone', 'observations',
     ];
 
     public function selection(): BelongsTo
@@ -24,6 +24,23 @@ class SelectionDelegue extends Model
     public function grade(): BelongsTo
     {
         return $this->belongsTo(Grade::class);
+    }
+
+    /** Grade : celui de la liste des grades, sinon celui écrit sur la fiche du maître. */
+    public function gradeLabel(): ?string
+    {
+        return $this->grade?->nom_grade ?? $this->grade_libelle;
+    }
+
+    /** Clé de la personne liée (« u:12 », « m:3 », « d:45 »), pour le formulaire. */
+    public function personKey(): ?string
+    {
+        return match (true) {
+            (bool) $this->user_id => 'u:' . $this->user_id,
+            (bool) $this->maitre_id => 'm:' . $this->maitre_id,
+            (bool) $this->disciple_id => 'd:' . $this->disciple_id,
+            default => null,
+        };
     }
 
     public function fullName(): string

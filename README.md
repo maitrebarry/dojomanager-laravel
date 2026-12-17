@@ -519,26 +519,37 @@ Tables : `carte_salle_tarifs`, `carte_salle_paiements` (à migrer sur le serveur
 
 ### 5.20. Sélection nationale de la ligue
 
+Une compétition peut durer plusieurs jours : sa **date de fin** est facultative, le rapport
+journalier propose chacun de ses jours.
+
+
 Menu **Sélection nationale** (ligue et fédération). La ligue choisit les combattants qui la
 représenteront à la compétition nationale de la fédération, avec la délégation qui les
 accompagne :
 
 1. **Nouvelle sélection** : intitulé, compétition nationale visée (si la fédération l'a déjà
-   créée), date et lieu.
+   créée), dates (un championnat dure souvent deux jours) et lieu.
+   Deux épreuves : **combat** et **poomsae** (kata en karaté et en judo), en individuel,
+   paire mixte ou équipe de 3, avec les catégories d'âge de la discipline
+   (`config/disciplines.php`, clé `forms`). Une même personne peut faire les deux.
 2. **Prospection des combats** : pour une compétition de la ligue, chaque catégorie est
    classée (or, argent, bronze, puis les autres par nombre de victoires), avec la pesée et le
-   club. On coche les athlètes à retenir, comme titulaires ou remplaçants. Résultat, pesée,
+   club. Filtres par catégorie (ou groupe entier) et par résultat ; coche rapide de tout
+   l'or, l'argent, le bronze ou le podium affiché, ou de toute une catégorie. On coche les athlètes à retenir, comme titulaires ou remplaçants. Résultat, pesée,
    catégorie et fiche du disciple (licence, grade, salle) sont repris.
 3. **Ajout manuel** : toutes les infos d'une compétition (identité, naissance, poids,
    catégorie d'âge et de poids, salle ou club, grade, n° de licence, téléphone, statut). On
    peut partir d'un disciple de la ligue. La catégorie est proposée d'après la date de
    naissance, le sexe et le poids. Une même personne n'est jamais ajoutée deux fois.
 4. **Délégation** : chef de délégation, coachs, arbitres, médecin, officiels, chacun avec
-   grade, licence et téléphone.
+   grade, licence et téléphone. Un membre se choisit parmi le bureau de la ligue, les
+   maîtres des salles ou les disciples (sa qualité est reprise : « Maître — Nieleni »,
+   « Secrétaire général de la ligue »), ou se saisit librement (personne extérieure).
 5. **Envoi à la fédération** : la liste n'est plus modifiable. La ligue peut la reprendre,
    ou la fédération la renvoyer pour correction.
-6. **Inscription** (fédération) : les titulaires (et les remplaçants si on le coche) sont
-   inscrits dans la compétition nationale, avec la ligue comme club et leur catégorie
+6. **Inscription** (fédération) : les combattants titulaires (et les remplaçants si on le
+   coche) sont inscrits dans la compétition nationale ; les athlètes de poomsae restent sur
+   la liste et le PDF, avec la ligue comme club et leur catégorie
    d'âge, prêts pour la pesée et le tirage.
 
 Le **PDF** liste les athlètes par catégorie et la délégation, avec la signature et le cachet

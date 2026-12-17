@@ -45,7 +45,8 @@ class Discipline
         $profiles = config('disciplines');
         $key = isset($profiles[$key]) ? $key : self::DEFAULT;
 
-        return $profiles[$key] + ['key' => $key, 'decisions' => self::DECISIONS, 'round_decisions' => self::ROUND_DECISIONS];
+        return $profiles[$key] + ['key' => $key, 'decisions' => self::DECISIONS, 'round_decisions' => self::ROUND_DECISIONS,
+            'forms' => ['label' => 'Formes techniques', 'individuel' => [], 'collectif' => []]];
     }
 
     public static function forFederation(?Federation $federation): array

@@ -23,12 +23,13 @@ class SelectionNationale extends Model
     public const STATUTS = ['brouillon', 'envoyee', 'inscrite'];
 
     protected $fillable = [
-        'ligue_id', 'federation_id', 'competition_id', 'titre', 'date_competition', 'lieu',
+        'ligue_id', 'federation_id', 'competition_id', 'titre', 'date_competition', 'date_fin', 'lieu',
         'observations', 'statut', 'envoyee_at', 'inscrite_at', 'created_by_user_id',
     ];
 
     protected $casts = [
         'date_competition' => 'date',
+        'date_fin' => 'date',
         'envoyee_at' => 'datetime',
         'inscrite_at' => 'datetime',
     ];
@@ -63,6 +64,12 @@ class SelectionNationale extends Model
     public function isEditable(): bool
     {
         return $this->statut === 'brouillon';
+    }
+
+    /** « 20/03/2027 » ou « 20 → 21/03/2027 » (championnat sur deux jours). */
+    public function datesLabel(): ?string
+    {
+        return \App\Support\DateRange::label($this->date_competition, $this->date_fin);
     }
 
     /** Année de référence de l'âge sportif (année de la compétition − année de naissance). */

@@ -260,6 +260,7 @@ class CompetitionController extends Controller
         $data = $request->validate([
             'nom' => ['required', 'string', 'max:150'],
             'date_competition' => ['nullable', 'date'],
+            'date_fin' => ['nullable', 'date', 'after_or_equal:date_competition'],
             'lieu' => ['nullable', 'string', 'max:180'],
             'type' => ['nullable', 'string', 'max:80'],
             'bronze' => ['nullable', Rule::in(['deux', 'match'])],

@@ -124,7 +124,7 @@
 {{-- Rapport journalier imprimable (français ou arabe) --}}
 @php
     $reportDays = $fights->filter(fn ($f) => $f->vainqueur_athlete_id)->map(fn ($f) => ($f->joue_at ?? $f->updated_at)?->toDateString())
-        ->push(now()->toDateString())->push($competition->date_competition?->toDateString())
+        ->push(now()->toDateString())->merge($competition->days())
         ->filter()->unique()->sortDesc()->values();
 @endphp
 <div class="card border-0 shadow-sm mb-3">

@@ -14,6 +14,8 @@
  *                  de manches ; modifiables sur la page du chrono
  *  - rounds_to_win : combat en manches, nombre de manches à gagner (taekwondo : 2, donc
  *                  3 manches au plus) ; le score chiffré compte alors les manches gagnées
+ *  - forms       : épreuve technique des compétitions (poomsae, kata) : nom et catégories
+ *                  d'âge, en individuel et en paire / équipe (absent : « Formes », âges libres)
  *  - decisions   : modes de victoire (points, pénalités, arrêt, abandon, forfait,
  *                  disqualification) ; à défaut, les intitulés génériques de Discipline
  *
@@ -49,6 +51,16 @@ return [
             'abandon' => ['label' => 'Abandon (WDR)', 'short' => 'WDR'],
             'forfait' => ['label' => 'Forfait / absent (DNS)', 'short' => 'DNS'],
             'disqualification' => ['label' => 'Disqualification (DSQ)', 'short' => 'DSQ'],
+        ],
+        // Poomsae (World Taekwondo) : catégories d'âge en individuel, puis en paire mixte et
+        // en équipe (3 du même sexe).
+        'forms' => [
+            'label' => 'Poomsae',
+            'individuel' => [
+                'Cadets' => [12, 14], 'Juniors' => [15, 17], 'Seniors -30' => [18, 30], 'Seniors -40' => [31, 40],
+                'Seniors -50' => [41, 50], 'Seniors -60' => [51, 60], 'Seniors -65' => [61, 65], 'Seniors +65' => [66, null],
+            ],
+            'collectif' => ['Cadets' => [12, 14], 'Juniors' => [15, 17], 'Seniors -30' => [18, 30], 'Seniors +30' => [31, null]],
         ],
         'presets' => [
             'Cadets' => [
@@ -87,6 +99,11 @@ return [
         'tolerance_g' => 0,
         'score_example' => '5-3',
         'chrono' => ['round' => 180, 'rest' => 0, 'rounds' => 1],
+        'forms' => [
+            'label' => 'Kata',
+            'individuel' => ['Cadets' => [14, 15], 'Juniors' => [16, 17], 'Seniors' => [18, null]],
+            'collectif' => ['Cadets' => [14, 15], 'Juniors' => [16, 17], 'Seniors' => [18, null]],
+        ],
         'presets' => [
             'Cadets' => [
                 'age_min' => 14, 'age_max' => 15,
@@ -117,6 +134,7 @@ return [
         'tolerance_g' => 0,
         'score_example' => 'Ippon',
         'chrono' => ['round' => 180, 'rest' => 0, 'rounds' => 1],
+        'forms' => ['label' => 'Kata', 'individuel' => [], 'collectif' => []],
         'presets' => [],
     ],
 
@@ -131,6 +149,7 @@ return [
         'tolerance_g' => 0,
         'score_example' => 'Ippon',
         'chrono' => ['round' => 240, 'rest' => 0, 'rounds' => 1],
+        'forms' => ['label' => 'Kata', 'individuel' => [], 'collectif' => []],
         'presets' => [
             'Cadets' => [
                 'age_min' => 15, 'age_max' => 17,

@@ -60,13 +60,17 @@ class SelectionNationaleTest extends TestCase
     public function test_full_flow_prospection_manual_send_and_register(): void
     {
         $this->actingAs($this->ligueUser)->get(route('admin.selections.index'))->assertOk()->assertSee(__('messages.selections.new'));
-        $this->post(route('admin.selections.store'), ['titre' => 'National 2027', 'competition_id' => $this->national->id])->assertRedirect();
+        // Championnat sur deux jours : la fin ne peut pas précéder le début.
+        $this->post(route('admin.selections.store'), ['titre' => 'National 2027', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-19'])->assertSessionHasErrors('date_fin');
+        $this->post(route('admin.selections.store'), ['titre' => 'National 2027', 'competition_id' => $this->national->id, 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21'])->assertRedirect();
         $selection = SelectionNationale::firstOrFail();
+        $this->assertSame('20 → 21/03/2027', $selection->datesLabel());
         $this->assertSame('brouillon', $selection->statut);
 
         // Prospection : Moussa (or, 1 victoire) avant Ibrahim (argent).
         $this->get(route('admin.selections.prospection', $selection))->assertOk()
-            ->assertSeeInOrder(['Seniors garçons -68 kg', 'Moussa KONE', 'Ibrahim SANOGO']);
+            ->assertSeeInOrder(['Seniors garçons -68 kg', 'Moussa KONE', 'Ibrahim SANOGO'])
+            ->assertSee('id="catFilter"', false)->assertSee('value="c:', false)->assertSee('data-result="or"', false)->assertSee('js-pick-card', false);
         $ids = $this->tournoi->allAthletes()->orderBy('id')->pluck('id')->all();
         $this->post(route('admin.selections.prospection.add', $selection), ['competition_id' => $this->tournoi->id, 'athletes' => [$ids[0]], 'statut' => 'titulaire'])
             ->assertSessionHas('success');
@@ -78,15 +82,45 @@ class SelectionNationaleTest extends TestCase
         $this->assertSame('2004-01-01', $selection->athletes()->where('nom', 'SANOGO')->first()->date_naissance->toDateString());
 
         // Ajout manuel à partir d'un disciple : licence et salle reprises de sa fiche ; doublon refusé.
-        $this->post(route('admin.selections.athletes.store', $selection), ['disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F',
+        $this->post(route('admin.selections.athletes.store', $selection), ['epreuve' => 'combat', 'disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F',
             'poids' => 56.2, 'groupe' => 'Seniors', 'categorie' => '-57 kg', 'statut' => 'titulaire'])->assertSessionHas('success');
         $awa = $selection->athletes()->where('nom', 'BALLO')->first();
         $this->assertSame(['SEG-0001', 'Dojo A', '2004-03-02'], [$awa->numero_licence, $awa->club, $awa->date_naissance->toDateString()]);
-        $this->post(route('admin.selections.athletes.store', $selection), ['prenom' => 'awa', 'nom' => 'Ballo', 'sexe' => 'F', 'statut' => 'titulaire'])->assertSessionHasErrors('nom');
+        $this->post(route('admin.selections.athletes.store', $selection), ['epreuve' => 'combat', 'prenom' => 'awa', 'nom' => 'Ballo', 'sexe' => 'F', 'statut' => 'titulaire'])->assertSessionHasErrors('nom');
+
+        // Poomsae : Moussa aussi en individuel (autre épreuve : accepté), et en paire mixte avec Awa ;
+        // pas deux fois dans le même type ; le type est obligatoire.
+        $poomsae = fn (array $d) => $this->post(route('admin.selections.athletes.store', $selection), $d + ['epreuve' => 'forme', 'statut' => 'titulaire']);
+        $poomsae(['forme_type' => 'individuel', 'prenom' => 'Moussa', 'nom' => 'KONE', 'sexe' => 'M', 'date_naissance' => '2002-01-10', 'groupe' => 'Seniors -30', 'poids' => 66, 'categorie' => '-68 kg', 'equipe' => 'ignorée'])->assertSessionHas('success');
+        $poomsae(['forme_type' => 'individuel', 'prenom' => 'Moussa', 'nom' => 'Koné', 'sexe' => 'M', 'date_naissance' => '2002-05-05'])->assertSessionHasErrors('nom');
+        $poomsae(['forme_type' => 'paire', 'equipe' => 'Paire A', 'prenom' => 'Moussa', 'nom' => 'KONE', 'sexe' => 'M', 'date_naissance' => '2002-01-10', 'groupe' => 'Seniors -30'])->assertSessionHas('success');
+        $poomsae(['forme_type' => 'paire', 'equipe' => 'Paire A', 'disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'groupe' => 'Seniors -30'])->assertSessionHas('success');
+        $poomsae(['prenom' => 'Sans', 'nom' => 'Type', 'sexe' => 'M'])->assertSessionHasErrors('forme_type');
+        $individuel = $selection->athletes()->where('epreuve', 'forme')->where('forme_type', 'individuel')->first();
+        $this->assertSame([null, null], [$individuel->categorie, $individuel->equipe]); // pas de poids ni d'équipe en individuel
+        $this->get(route('admin.selections.show', $selection))->assertOk()
+            ->assertSeeInOrder([__('messages.selections.section_combat'), 'Moussa KONE', 'Poomsae', 'Poomsae · Seniors -30 garçons · Individuel', 'Moussa KONE', 'Poomsae · Seniors -30 · Paire mixte', 'Paire A'])
+            ->assertDontSee(__('messages.selections.team_incomplete', ['equipe' => 'Paire A', 'count' => 2, 'size' => 2]));
 
         // Délégation : chef (à partir d'un disciple, licence reprise) et coach ; ni inscrits au national ni doublés comme athlètes.
         $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'coach', 'prenom' => 'Seydou', 'nom' => 'DIARRA', 'telephone' => '70000000'])->assertSessionHas('success');
-        $this->post(route('admin.selections.delegues.store', $selection), ['disciple_id' => $this->awa->id, 'fonction' => 'chef', 'prenom' => 'Awa', 'nom' => 'BALLO'])->assertSessionHas('success');
+        $this->post(route('admin.selections.delegues.store', $selection), ['personne' => 'd:' . $this->awa->id, 'fonction' => 'chef', 'prenom' => 'Awa', 'nom' => 'BALLO'])->assertSessionHas('success');
+
+        // Le maître d'une salle et un membre du bureau de la ligue, proposés et liés ; une personne d'ailleurs est refusée.
+        $salle = Salle::first();
+        $maitre = User::factory()->create(['role' => 'maitre', 'name' => 'Ousmane DJIRÉ', 'phone' => '76112233', 'salle_id' => $salle->id, 'status' => 'active', 'is_active' => true]);
+        $sg = User::factory()->create(['role' => 'ligue', 'name' => 'Mohamed Lamine DOUMBIA', 'fonction' => 'SEGAL_LIGUE', 'ligue_id' => $this->ligue->id, 'status' => 'active', 'is_active' => true]);
+        $autreLigue = Ligue::create(['nom' => 'Ligue de Kayes', 'federation_id' => $this->ligue->federation_id]);
+        $etranger = User::factory()->create(['role' => 'ligue', 'name' => 'Autre PERSONNE', 'ligue_id' => $autreLigue->id, 'status' => 'active', 'is_active' => true]);
+        $this->get(route('admin.selections.show', $selection))->assertSee('Ousmane')->assertSee('Mohamed Lamine')->assertDontSee('Autre PERSONNE');
+        $this->post(route('admin.selections.delegues.store', $selection), ['personne' => 'u:' . $maitre->id, 'fonction' => 'coach', 'prenom' => 'Ousmane', 'nom' => 'DJIRÉ'])->assertSessionHas('success');
+        $this->post(route('admin.selections.delegues.store', $selection), ['personne' => 'u:' . $sg->id, 'fonction' => 'officiel', 'prenom' => 'Mohamed Lamine', 'nom' => 'DOUMBIA'])->assertSessionHas('success');
+        $this->post(route('admin.selections.delegues.store', $selection), ['personne' => 'u:' . $etranger->id, 'fonction' => 'coach', 'prenom' => 'Autre', 'nom' => 'PERSONNE'])->assertSessionHasErrors('personne');
+        $coachMaitre = $selection->delegues()->where('user_id', $maitre->id)->first();
+        $this->assertSame(['maitre', 'Maître — Dojo A', '76112233'], [$coachMaitre->origine, $coachMaitre->qualite, $coachMaitre->telephone]);
+        $this->assertSame(['bureau', __('messages.fonctions.SEGAL_LIGUE')], [$selection->delegues()->where('user_id', $sg->id)->value('origine'), $selection->delegues()->where('user_id', $sg->id)->value('qualite')]);
+        $this->assertSame(['Mohamed Lamine', 'DOUMBIA'], \App\Http\Controllers\Admin\SelectionNationaleController::splitFullName('Mohamed Lamine DOUMBIA'));
+        $this->assertSame(['Ousmane', 'Djiré'], \App\Http\Controllers\Admin\SelectionNationaleController::splitFullName('Ousmane Djiré'));
         $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'inconnue', 'prenom' => 'X', 'nom' => 'Y'])->assertSessionHasErrors('fonction');
         $this->assertSame('SEG-0001', $selection->delegues()->where('fonction', 'chef')->value('numero_licence'));
         $coach = $selection->delegues()->where('fonction', 'coach')->first();
@@ -96,13 +130,22 @@ class SelectionNationaleTest extends TestCase
 
         $this->get(route('admin.selections.show', $selection))->assertOk()->assertSeeInOrder(['Seniors garçons -68 kg', 'Moussa KONE', 'Seniors filles -57 kg', 'Awa BALLO']);
         $this->get(route('admin.selections.pdf', $selection))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('admin.selections.pdf', [$selection, 'version' => 'federation']))->assertOk()->assertHeader('content-type', 'application/pdf');
+        // Liste à imprimer : l'essentiel seulement ; version fédération : licence, club, résultat, statut, observations.
+        $selection->load(['ligue.federation', 'competition', 'athletes.salle', 'athletes.grade', 'delegues.grade']);
+        $html = fn (bool $full) => view('admin.selections.pdf', ['full' => $full, 'selection' => $selection, 'groups' => ['combat' => $selection->athletes->groupBy(fn ($a) => 'X'), 'forme' => collect()],
+            'forms' => ['label' => 'Poomsae'], 'delegation' => $selection->delegues, 'official' => \App\Http\Controllers\Admin\LicenceController::OFFICIAL, 'signature' => null, 'cachet' => null])->render();
+        $this->assertStringNotContainsString(__('messages.selections.numero_licence'), $html(false));
+        $this->assertStringNotContainsString(__('messages.selections.col_rank'), $html(false));
+        $this->assertStringContainsString(__('messages.selections.numero_licence'), $html(true));
+        $this->assertStringContainsString(__('messages.selections.col_rank'), $html(true));
 
         // Brouillon : invisible pour la fédération.
         $this->actingAs($this->fedUser)->get(route('admin.selections.show', $selection))->assertForbidden();
 
         // Envoi : plus modifiable par la ligue.
         $this->actingAs($this->ligueUser)->post(route('admin.selections.send', $selection))->assertSessionHas('success');
-        $this->post(route('admin.selections.athletes.store', $selection), ['prenom' => 'X', 'nom' => 'Y', 'sexe' => 'M', 'statut' => 'titulaire'])->assertForbidden();
+        $this->post(route('admin.selections.athletes.store', $selection), ['epreuve' => 'combat', 'prenom' => 'X', 'nom' => 'Y', 'sexe' => 'M', 'statut' => 'titulaire'])->assertForbidden();
         $this->post(route('admin.selections.delegues.store', $selection), ['fonction' => 'coach', 'prenom' => 'X', 'nom' => 'Y'])->assertForbidden();
 
         // Fédération : inscription des titulaires (Awa, Moussa), la ligue comme club.
@@ -110,11 +153,24 @@ class SelectionNationaleTest extends TestCase
         $this->get(route('admin.selections.show', $selection))->assertOk()->assertSee('Seydou DIARRA');
         $this->post(route('admin.selections.register', $selection), ['competition_id' => $this->national->id])->assertSessionHas('success');
         $inscrits = $this->national->allAthletes()->orderBy('nom')->get();
-        $this->assertSame(['BALLO', 'KONE'], $inscrits->pluck('nom')->all());
+        $this->assertSame(['BALLO', 'KONE'], $inscrits->pluck('nom')->all()); // combattants seulement, pas les poomsae
         $this->assertSame(['Ligue de Ségou', 'Ligue de Ségou'], $inscrits->pluck('club')->all());
         $this->assertSame([null, 'Seniors|M'], $inscrits->pluck('groupe')->all()); // pas de « Seniors filles » au national
         $this->assertSame($this->awa->id, $inscrits->first()->disciple_id);
         $this->assertSame('inscrite', $selection->fresh()->statut);
+    }
+
+    public function test_competition_over_two_days(): void
+    {
+        $this->actingAs($this->fedUser)->put(route('admin.competitions.update', $this->national), ['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21'])
+            ->assertSessionHasNoErrors();
+        $this->national->refresh();
+        $this->assertSame(['2027-03-20', '2027-03-21'], $this->national->days());
+        $this->get(route('admin.competitions.index'))->assertSee('20 → 21/03/2027');
+        $this->put(route('admin.competitions.update', $this->national), ['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-18'])
+            ->assertSessionHasErrors('date_fin');
+        $this->assertSame('31/03 → 01/04/2027', \App\Support\DateRange::label(\Carbon\Carbon::parse('2027-03-31'), \Carbon\Carbon::parse('2027-04-01')));
+        $this->assertSame('20/03/2027', \App\Support\DateRange::label(\Carbon\Carbon::parse('2027-03-20'), null));
     }
 
     public function test_federation_can_send_back_and_maitre_has_no_access(): void

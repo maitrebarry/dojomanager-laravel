@@ -12,9 +12,13 @@
     <div class="d-flex flex-wrap gap-2">
         @if($canEdit)
             <a href="{{ route('admin.selections.prospection', $selection) }}" class="btn btn-primary shadow-sm"><i class="fas fa-magnifying-glass-chart me-1"></i> {{ __($L . 'prospection') }}</a>
-            <button type="button" class="btn btn-outline-primary shadow-sm" id="btnAddAthlete"><i class="fas fa-user-plus me-1"></i> {{ __($L . 'manual') }}</button>
+            <button type="button" class="btn btn-outline-primary shadow-sm js-add" id="btnAddAthlete" data-epreuve="combat"><i class="fas fa-user-plus me-1"></i> {{ __($L . 'manual') }}</button>
+            <button type="button" class="btn btn-outline-primary shadow-sm js-add" data-epreuve="forme"><i class="fas fa-person-walking me-1"></i> {{ __($L . 'add_forme', ['forms' => $forms['label']]) }}</button>
         @endif
-        <a href="{{ route('admin.selections.pdf', $selection) }}" target="_blank" class="btn btn-outline-secondary shadow-sm"><i class="fas fa-file-pdf me-1"></i> {{ __($L . 'pdf') }}</a>
+        <div class="btn-group shadow-sm">
+            <a href="{{ route('admin.selections.pdf', $selection) }}" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-print me-1"></i> {{ __($L . 'pdf') }}</a>
+            <a href="{{ route('admin.selections.pdf', [$selection, 'version' => 'federation']) }}" target="_blank" class="btn btn-outline-secondary" title="{{ __($L . 'pdf_federation_help') }}"><i class="fas fa-file-pdf me-1"></i> {{ __($L . 'pdf_federation') }}</a>
+        </div>
     </div>
 @endsection
 
@@ -27,6 +31,8 @@
     $titulaires = $all->where('statut', 'titulaire')->count();
     $year = $selection->referenceYear();
     $kg = fn ($p) => $p !== null ? \App\Models\CompetitionCategory::formatKg((float) $p) . ' kg' : '—';
+    $formsLabel = $forms['label'];
+    $nbForme = $all->where('epreuve', 'forme')->count();
 @endphp
 
 {{-- Statut et actions d'envoi --}}
@@ -37,7 +43,7 @@
             <div class="small text-muted">
                 <i class="fas fa-flag me-1"></i>{{ $selection->ligue?->nom }}
                 @if($selection->competition) · <i class="fas fa-trophy me-1"></i>{{ $selection->competition->nom }}@endif
-                @if($selection->date_competition) · <i class="fas fa-calendar me-1"></i>{{ $selection->date_competition->format('d/m/Y') }}@endif
+                @if($selection->datesLabel()) · <i class="fas fa-calendar me-1"></i>{{ $selection->datesLabel() }}@endif
                 @if($selection->lieu) · <i class="fas fa-location-dot me-1"></i>{{ $selection->lieu }}@endif
                 @if($selection->envoyee_at && $selection->statut !== 'brouillon') · {{ __($L . 'sent_on', ['date' => $selection->envoyee_at->format('d/m/Y')]) }}@endif
                 @if($selection->inscrite_at) · {{ __($L . 'registered_on', ['date' => $selection->inscrite_at->format('d/m/Y')]) }}@endif
@@ -70,16 +76,16 @@
 
 {{-- Chiffres --}}
 <div class="row row-cols-2 row-cols-md-5 g-3 mb-3">
-    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_total') }}</div><div class="h4 mb-0">{{ $all->count() }}</div></div></div></div>
     <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_titulaires') }}</div><div class="h4 mb-0 text-success">{{ $titulaires }}</div></div></div></div>
     <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_remplacants') }}</div><div class="h4 mb-0 text-secondary">{{ $all->count() - $titulaires }}</div></div></div></div>
-    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_categories') }}</div><div class="h4 mb-0">{{ $groups->count() }}</div></div></div></div>
+    <div class="col"><a href="#section-combat" class="text-decoration-none"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small"><i class="fas fa-hand-fist me-1"></i>{{ __($L . 'stats_combat') }}</div><div class="h4 mb-0">{{ $all->count() - $nbForme }}</div></div></div></a></div>
+    <div class="col"><a href="#section-forme" class="text-decoration-none"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small"><i class="fas fa-person-walking me-1"></i>{{ $formsLabel }}</div><div class="h4 mb-0">{{ $nbForme }}</div></div></div></a></div>
     <div class="col"><a href="#delegation" class="text-decoration-none"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ __($L . 'stats_delegation') }}</div><div class="h4 mb-0 text-primary">{{ $delegation->count() }}</div></div></div></a></div>
 </div>
 
 {{-- Informations de la sélection (modifiables tant qu'elle est en brouillon) --}}
 @if($canEdit)
-    <details class="card border-0 shadow-sm mb-3" @if($errors->has('titre') || $errors->has('competition_id')) open @endif>
+    <details class="card border-0 shadow-sm mb-3" @if($errors->has('titre') || $errors->has('competition_id') || $errors->has('date_fin')) open @endif>
         <summary class="card-header bg-white fw-semibold" style="cursor: pointer;"><i class="fas fa-pen me-1 text-primary"></i> {{ __($L . 'infos') }}</summary>
         <div class="card-body">
             <form method="POST" action="{{ route('admin.selections.update', $selection) }}" class="row g-2 align-items-end">
@@ -92,9 +98,10 @@
                         @foreach($nationales as $c)<option value="{{ $c->id }}" @selected($selection->competition_id === $c->id)>{{ $c->nom }}</option>@endforeach
                     </select>
                 </div>
-                <div class="col-md-2"><label class="form-label small mb-1">{{ __($L . 'date') }}</label><input type="date" name="date_competition" value="{{ $selection->date_competition?->toDateString() }}" class="form-control form-control-sm"></div>
-                <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'lieu') }}</label><input type="text" name="lieu" value="{{ $selection->lieu }}" class="form-control form-control-sm" maxlength="180"></div>
-                <div class="col-md-9"><label class="form-label small mb-1">{{ __($L . 'observations') }}</label><input type="text" name="observations" value="{{ $selection->observations }}" class="form-control form-control-sm" maxlength="2000"></div>
+                <div class="col-md-2"><label class="form-label small mb-1">{{ __($L . 'date_debut') }}</label><input type="date" name="date_competition" value="{{ $selection->date_competition?->toDateString() }}" class="form-control form-control-sm"></div>
+                <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'date_fin') }}</label><input type="date" name="date_fin" value="{{ $selection->date_fin?->toDateString() }}" class="form-control form-control-sm"></div>
+                <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'lieu') }}</label><input type="text" name="lieu" value="{{ $selection->lieu }}" class="form-control form-control-sm" maxlength="180"></div>
+                <div class="col-md-5"><label class="form-label small mb-1">{{ __($L . 'observations') }}</label><input type="text" name="observations" value="{{ $selection->observations }}" class="form-control form-control-sm" maxlength="2000"></div>
                 <div class="col-md-3 d-flex gap-2">
                     <button class="btn btn-sm btn-primary flex-grow-1"><i class="fas fa-save me-1"></i> {{ __('messages.save') }}</button>
                 </div>
@@ -109,98 +116,141 @@
     <div class="alert alert-light border small"><i class="fas fa-comment me-1"></i> {{ $selection->observations }}</div>
 @endif
 
-{{-- Athlètes par catégorie --}}
-<div class="card border-0 shadow-sm">
-    @if($all->isEmpty())
+{{-- Athlètes par épreuve puis par catégorie --}}
+@if($all->isEmpty())
+    <div class="card border-0 shadow-sm">
         <div class="card-body text-center text-muted py-5">
             <i class="fas fa-people-group fa-2x d-block mb-2 opacity-50"></i>
             {{ __($L . 'empty') }}
             @if($canEdit)
-                <div class="mt-3 d-flex justify-content-center gap-2">
+                <div class="mt-3 d-flex flex-wrap justify-content-center gap-2">
                     <a href="{{ route('admin.selections.prospection', $selection) }}" class="btn btn-primary btn-sm"><i class="fas fa-magnifying-glass-chart me-1"></i> {{ __($L . 'prospection') }}</a>
-                    <button type="button" class="btn btn-outline-primary btn-sm js-add"><i class="fas fa-user-plus me-1"></i> {{ __($L . 'manual') }}</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm js-add" data-epreuve="combat"><i class="fas fa-user-plus me-1"></i> {{ __($L . 'manual') }}</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm js-add" data-epreuve="forme"><i class="fas fa-person-walking me-1"></i> {{ __($L . 'add_forme', ['forms' => $formsLabel]) }}</button>
                 </div>
             @endif
         </div>
-    @else
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>{{ __($L . 'col_athlete') }}</th>
-                        <th>{{ __($L . 'col_naissance') }}</th>
-                        <th class="text-end">{{ __($L . 'col_poids') }}</th>
-                        <th>{{ __($L . 'col_club') }}</th>
-                        <th>{{ __($L . 'col_origine') }}</th>
-                        <th>{{ __($L . 'statut') }}</th>
-                        @if($canEdit)<th></th>@endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($groups as $label => $athletes)
-                        @php $nbTit = $athletes->where('statut', 'titulaire')->count(); @endphp
-                        <tr class="table-group-divider">
-                            <td colspan="{{ $canEdit ? 7 : 6 }}" class="bg-light">
-                                <span class="fw-bold text-primary">{{ $label }}</span>
-                                <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">{{ $athletes->count() }}</span>
-                                @if($nbTit > 1)<span class="badge bg-warning-subtle text-warning-emphasis ms-1"><i class="fas fa-triangle-exclamation me-1"></i>{{ __($L . 'several_titulaires', ['count' => $nbTit]) }}</span>@endif
-                            </td>
-                        </tr>
-                        @foreach($athletes as $a)
-                            @php
-                                $editData = $a->only(['disciple_id', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations']);
-                                $editData['date_naissance'] = $a->date_naissance?->toDateString();
-                                $editData['poids'] = $a->poids !== null ? (float) $a->poids : null;
-                            @endphp
-                            <tr id="a{{ $a->id }}">
-                                <td>
-                                    <div class="fw-semibold">{{ $a->fullName() }}</div>
-                                    <div class="small text-muted">
-                                        {{ $a->sexe ? __($L . 'sexe_' . $a->sexe) : '' }}
-                                        @if($a->grade) · {{ $a->grade->nom_grade }}@endif
-                                        @if($a->numero_licence) · {{ $a->numero_licence }}@endif
-                                        @if($a->telephone) · {{ $a->telephone }}@endif
-                                    </div>
-                                </td>
-                                <td class="small">
-                                    {{ $a->date_naissance?->format('d/m/Y') ?? '—' }}
-                                    @if($a->date_naissance)<div class="text-muted">{{ $year - $a->date_naissance->year }} ans</div>@endif
-                                </td>
-                                <td class="text-end text-nowrap">{{ $kg($a->poids) }}</td>
-                                <td class="small">{{ $a->salle?->nom ?? $a->club ?? '—' }}</td>
-                                <td class="small">
-                                    @if($a->source === 'combat')
-                                        <span class="badge bg-info-subtle text-info-emphasis" title="{{ $a->resultat_libelle }}">{{ $medalIcon[$a->resultat] ?? '' }} {{ __($L . 'result_' . ($a->resultat ?? 'participant')) }}</span>
-                                        @if($a->victoires)<span class="text-muted">· {{ __($L . 'wins', ['count' => $a->victoires]) }}</span>@endif
-                                        <div class="text-muted text-truncate" style="max-width: 240px;" title="{{ $a->resultat_libelle }}">{{ $a->sourceCompetition?->nom }}</div>
-                                    @else
-                                        <span class="badge bg-light text-secondary border">{{ __($L . 'source_manuel') }}</span>
-                                    @endif
-                                    @if($a->observations)<div class="text-muted fst-italic">{{ $a->observations }}</div>@endif
-                                </td>
-                                <td><span class="badge {{ $a->statut === 'titulaire' ? 'bg-success' : 'bg-secondary' }}">{{ __($L . $a->statut) }}</span></td>
-                                @if($canEdit)
-                                    <td class="text-end text-nowrap">
-                                        <button type="button" class="btn btn-sm btn-outline-primary js-edit" title="{{ __($L . 'edit_athlete') }}"
-                                            data-url="{{ route('admin.selections.athletes.update', [$selection, $a]) }}"
-                                            data-athlete="{{ json_encode($editData) }}"><i class="fas fa-pen"></i></button>
-                                        <form method="POST" action="{{ route('admin.selections.athletes.destroy', [$selection, $a]) }}" class="d-inline" onsubmit="return dojoConfirmDelete(this, @js(__($L . 'remove_confirm', ['name' => $a->fullName()])))">
-                                            @csrf @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-user-minus"></i></button>
-                                        </form>
-                                    </td>
-                                @endif
+    </div>
+@else
+    @foreach(['combat' => 'fa-hand-fist', 'forme' => 'fa-person-walking'] as $epreuve => $icon)
+        @php $sectionGroups = $groups[$epreuve]; $isForme = $epreuve === 'forme'; @endphp
+        <div class="card border-0 shadow-sm mb-3" id="section-{{ $epreuve }}">
+            <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold"><i class="fas {{ $icon }} text-primary me-1"></i> {{ $isForme ? $formsLabel : __($L . 'section_combat') }}</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $sectionGroups->flatten()->count() }}</span>
+                @if($canEdit)
+                    <div class="ms-auto d-flex gap-2">
+                        @unless($isForme)<a href="{{ route('admin.selections.prospection', $selection) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-magnifying-glass-chart me-1"></i> {{ __($L . 'prospection') }}</a>@endunless
+                        <button type="button" class="btn btn-sm btn-outline-primary js-add" data-epreuve="{{ $epreuve }}"><i class="fas fa-user-plus me-1"></i> {{ $isForme ? __($L . 'add_forme', ['forms' => $formsLabel]) : __($L . 'manual') }}</button>
+                    </div>
+                @endif
+            </div>
+            @if($sectionGroups->isEmpty())
+                <div class="card-body text-muted small">
+                    {{ $isForme ? __($L . 'forme_empty', ['forms' => $formsLabel]) : __($L . 'combat_empty') }}
+                    @if($isForme && $canEdit)<div class="mt-1"><i class="fas fa-circle-info me-1"></i>{{ __($L . 'forme_prospection_note', ['forms' => $formsLabel]) }}</div>@endif
+                </div>
+            @else
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>{{ __($L . 'col_athlete') }}</th>
+                                <th>{{ __($L . 'col_naissance') }}</th>
+                                <th class="{{ $isForme ? '' : 'text-end' }}">{{ $isForme ? __($L . 'equipe') : __($L . 'col_poids') }}</th>
+                                <th>{{ __($L . 'col_club') }}</th>
+                                <th>{{ __($L . 'col_origine') }}</th>
+                                <th>{{ __($L . 'statut') }}</th>
+                                @if($canEdit)<th></th>@endif
                             </tr>
-                        @endforeach
-                    @endforeach
-                </tbody>
-            </table>
+                        </thead>
+                        <tbody>
+                            @foreach($sectionGroups as $label => $athletes)
+                                @php
+                                    $nbTit = $athletes->where('statut', 'titulaire')->count();
+                                    // Paires / équipes : effectif et mixité des titulaires.
+                                    $teamIssues = [];
+                                    if ($isForme) {
+                                        foreach ($athletes->where('statut', 'titulaire')->whereNotNull('equipe')->groupBy('equipe') as $eq => $members) {
+                                            $type = $members->first()->forme_type;
+                                            $size = \App\Models\SelectionAthlete::FORME_SIZE[$type] ?? null;
+                                            if ($size && $members->count() !== $size) {
+                                                $teamIssues[] = __($L . 'team_incomplete', ['equipe' => $eq, 'count' => $members->count(), 'size' => $size]);
+                                            } elseif ($type === 'paire' && $members->pluck('sexe')->unique()->count() < 2) {
+                                                $teamIssues[] = __($L . 'team_not_mixed', ['equipe' => $eq]);
+                                            }
+                                        }
+                                    }
+                                @endphp
+                                <tr class="table-group-divider">
+                                    <td colspan="{{ $canEdit ? 7 : 6 }}" class="bg-light">
+                                        <span class="fw-bold text-primary">{{ $label }}</span>
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">{{ $athletes->count() }}</span>
+                                        @if(!$isForme && $nbTit > 1)<span class="badge bg-warning-subtle text-warning-emphasis ms-1"><i class="fas fa-triangle-exclamation me-1"></i>{{ __($L . 'several_titulaires', ['count' => $nbTit]) }}</span>@endif
+                                        @foreach($teamIssues as $issue)<span class="badge bg-warning-subtle text-warning-emphasis ms-1"><i class="fas fa-triangle-exclamation me-1"></i>{{ $issue }}</span>@endforeach
+                                    </td>
+                                </tr>
+                                @foreach($athletes as $a)
+                                    @php
+                                        $editData = $a->only(['disciple_id', 'epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations']);
+                                        $editData['date_naissance'] = $a->date_naissance?->toDateString();
+                                        $editData['poids'] = $a->poids !== null ? (float) $a->poids : null;
+                                    @endphp
+                                    <tr id="a{{ $a->id }}">
+                                        <td>
+                                            <div class="fw-semibold">{{ $a->fullName() }}</div>
+                                            <div class="small text-muted">
+                                                {{ $a->sexe ? __($L . 'sexe_' . $a->sexe) : '' }}
+                                                @if($a->grade) · {{ $a->grade->nom_grade }}@endif
+                                                @if($a->numero_licence) · {{ $a->numero_licence }}@endif
+                                                @if($a->telephone) · {{ $a->telephone }}@endif
+                                            </div>
+                                        </td>
+                                        <td class="small">
+                                            {{ $a->date_naissance?->format('d/m/Y') ?? '—' }}
+                                            @if($a->date_naissance)<div class="text-muted">{{ $year - $a->date_naissance->year }} ans</div>@endif
+                                        </td>
+                                        @if($isForme)
+                                            <td class="small">{{ $a->equipe ?? '—' }}</td>
+                                        @else
+                                            <td class="text-end text-nowrap">{{ $kg($a->poids) }}</td>
+                                        @endif
+                                        <td class="small">{{ $a->salle?->nom ?? $a->club ?? '—' }}</td>
+                                        <td class="small">
+                                            @if($a->source === 'combat')
+                                                <span class="badge bg-info-subtle text-info-emphasis" title="{{ $a->resultat_libelle }}">{{ $medalIcon[$a->resultat] ?? '' }} {{ __($L . 'result_' . ($a->resultat ?? 'participant')) }}</span>
+                                                @if($a->victoires)<span class="text-muted">· {{ __($L . 'wins', ['count' => $a->victoires]) }}</span>@endif
+                                                <div class="text-muted text-truncate" style="max-width: 240px;" title="{{ $a->resultat_libelle }}">{{ $a->sourceCompetition?->nom }}</div>
+                                            @else
+                                                <span class="badge bg-light text-secondary border">{{ __($L . 'source_manuel') }}</span>
+                                            @endif
+                                            @if($a->observations)<div class="text-muted fst-italic">{{ $a->observations }}</div>@endif
+                                        </td>
+                                        <td><span class="badge {{ $a->statut === 'titulaire' ? 'bg-success' : 'bg-secondary' }}">{{ __($L . $a->statut) }}</span></td>
+                                        @if($canEdit)
+                                            <td class="text-end text-nowrap">
+                                                <button type="button" class="btn btn-sm btn-outline-primary js-edit" title="{{ __($L . 'edit_athlete') }}"
+                                                    data-url="{{ route('admin.selections.athletes.update', [$selection, $a]) }}"
+                                                    data-athlete="{{ json_encode($editData) }}"><i class="fas fa-pen"></i></button>
+                                                <form method="POST" action="{{ route('admin.selections.athletes.destroy', [$selection, $a]) }}" class="d-inline" onsubmit="return dojoConfirmDelete(this, @js(__($L . 'remove_confirm', ['name' => $a->fullName()])))">
+                                                    @csrf @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-user-minus"></i></button>
+                                                </form>
+                                            </td>
+                                        @endif
+                                    </tr>
+                                @endforeach
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
-    @endif
-</div>
+    @endforeach
+@endif
 
 {{-- Délégation qui accompagne les athlètes --}}
-<div class="card border-0 shadow-sm mt-3" id="delegation">
+<div class="card border-0 shadow-sm" id="delegation">
     <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
         <span class="fw-semibold"><i class="fas fa-user-tie text-primary me-1"></i> {{ __($L . 'delegation') }}</span>
         <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $delegation->count() }}</span>
@@ -224,11 +274,19 @@
                 </thead>
                 <tbody>
                     @foreach($delegation as $m)
-                        @php $mData = $m->only(['disciple_id', 'fonction', 'fonction_precision', 'prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone', 'observations']); @endphp
+                        @php
+                            $mData = $m->only(['fonction', 'fonction_precision', 'prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone', 'observations', 'qualite', 'origine']);
+                            $mData['personne'] = $m->personKey();
+                        @endphp
                         <tr>
                             <td><span class="badge {{ $m->fonction === 'chef' ? 'bg-primary' : 'bg-light text-dark border' }}">{{ $m->fonctionLabel() }}</span></td>
-                            <td><span class="fw-semibold">{{ $m->fullName() }}</span>@if($m->observations)<div class="small text-muted fst-italic">{{ $m->observations }}</div>@endif</td>
-                            <td class="small">{{ $m->grade?->nom_grade ?? '—' }}</td>
+                            <td>
+                                <span class="fw-semibold">{{ $m->fullName() }}</span>
+                                @if($m->origine)<span class="badge {{ ['bureau' => 'bg-primary-subtle text-primary-emphasis', 'maitre' => 'bg-success-subtle text-success-emphasis', 'disciple' => 'bg-secondary-subtle text-secondary-emphasis'][$m->origine] ?? 'bg-light' }} ms-1">{{ __($L . 'kind_' . $m->origine) }}</span>@endif
+                                @if($m->qualite)<div class="small text-muted">{{ $m->qualite }}</div>@endif
+                                @if($m->observations)<div class="small text-muted fst-italic">{{ $m->observations }}</div>@endif
+                            </td>
+                            <td class="small">{{ $m->gradeLabel() ?? '—' }}</td>
                             <td class="small">{{ $m->numero_licence ?? '—' }}</td>
                             <td class="small text-nowrap">{{ $m->telephone ?? '—' }}</td>
                             @if($canEdit)
@@ -268,6 +326,26 @@
                     <input type="search" class="form-control form-control-sm" id="pickerSearch" placeholder="{{ __($L . 'from_disciple_placeholder') }}" autocomplete="off">
                     <div class="list-group position-absolute w-100 shadow-sm d-none" id="pickerList" style="z-index: 10; max-height: 260px; overflow-y: auto;"></div>
                 </div>
+                <div class="row g-2 mb-2 p-2 rounded bg-light">
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">{{ __($L . 'epreuve') }} *</label>
+                        <select name="epreuve" class="form-select form-select-sm" required>
+                            <option value="combat">{{ __($L . 'epreuve_combat') }}</option>
+                            <option value="forme">{{ $forms['label'] }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 js-forme">
+                        <label class="form-label small mb-1">{{ __($L . 'forme_type') }} *</label>
+                        <select name="forme_type" class="form-select form-select-sm">
+                            @foreach(\App\Models\SelectionAthlete::FORME_TYPES as $t)<option value="{{ $t }}">{{ __($L . 'forme_' . $t) }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4 js-forme js-team">
+                        <label class="form-label small mb-1">{{ __($L . 'equipe') }}</label>
+                        <input type="text" name="equipe" class="form-control form-control-sm" maxlength="60" placeholder="{{ __($L . 'equipe_placeholder') }}" list="equipesList" title="{{ __($L . 'equipe_help') }}">
+                        <datalist id="equipesList">@foreach($all->where('epreuve', 'forme')->pluck('equipe')->filter()->unique() as $eq)<option value="{{ $eq }}">@endforeach</datalist>
+                    </div>
+                </div>
                 <div class="row g-2">
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'prenom') }} *</label><input type="text" name="prenom" class="form-control form-control-sm" required maxlength="120"></div>
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'nom') }} *</label><input type="text" name="nom" class="form-control form-control-sm" required maxlength="120"></div>
@@ -281,13 +359,13 @@
                     </div>
                     <div class="col-md-4"><label class="form-label small mb-1" for="fNaissance">{{ __($L . 'date_naissance') }}</label><input type="date" name="date_naissance" id="fNaissance" class="form-control form-control-sm"></div>
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'lieu_naissance') }}</label><input type="text" name="lieu_naissance" class="form-control form-control-sm" maxlength="120"></div>
-                    <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'poids') }}</label><input type="number" name="poids" step="0.1" min="10" max="250" class="form-control form-control-sm"></div>
+                    <div class="col-md-4 js-combat"><label class="form-label small mb-1">{{ __($L . 'poids') }}</label><input type="number" name="poids" step="0.1" min="10" max="250" class="form-control form-control-sm"></div>
                     <div class="col-md-4">
                         <label class="form-label small mb-1">{{ __($L . 'groupe') }}</label>
                         <input type="text" name="groupe" class="form-control form-control-sm" list="groupesList" maxlength="60">
                         <datalist id="groupesList">@foreach(array_keys($presets) as $g)<option value="{{ $g }}">@endforeach</datalist>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 js-combat">
                         <label class="form-label small mb-1">{{ __($L . 'categorie') }}</label>
                         <input type="text" name="categorie" class="form-control form-control-sm" list="categoriesList" maxlength="40" placeholder="{{ __($L . 'categorie_placeholder') }}">
                         <datalist id="categoriesList"></datalist>
@@ -334,16 +412,18 @@
             <input type="hidden" name="_method" value="POST">
             <input type="hidden" name="_form" value="delegue">
             <input type="hidden" name="_action_url" value="">
-            <input type="hidden" name="disciple_id" value="">
+            <input type="hidden" name="personne" value="">
             <div class="modal-header">
                 <h5 class="modal-title" id="delegueTitle">{{ __($L . 'add_delegue') }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('messages.cancel') }}"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3 position-relative js-picker-box">
-                    <label class="form-label small mb-1"><i class="fas fa-user-check me-1 text-primary"></i>{{ __($L . 'from_disciple') }}</label>
-                    <input type="search" class="form-control form-control-sm js-picker-search" placeholder="{{ __($L . 'from_disciple_placeholder') }}" autocomplete="off">
-                    <div class="list-group position-absolute w-100 shadow-sm d-none js-picker-list" style="z-index: 10; max-height: 240px; overflow-y: auto;"></div>
+                    <label class="form-label small mb-1"><i class="fas fa-user-check me-1 text-primary"></i>{{ __($L . 'person_search') }}</label>
+                    <input type="search" class="form-control form-control-sm js-picker-search" placeholder="{{ __($L . 'person_placeholder') }}" autocomplete="off">
+                    <div class="list-group position-absolute w-100 shadow-sm d-none js-picker-list" style="z-index: 10; max-height: 260px; overflow-y: auto;"></div>
+                    <div class="small mt-1 d-none js-linked"><span class="badge js-linked-kind"></span> <span class="js-linked-text"></span> <button type="button" class="btn btn-link btn-sm p-0 ms-1 js-unlink">{{ __($L . 'unlink') }}</button></div>
+                    <div class="form-text js-free-hint">{{ __($L . 'person_free') }}</div>
                 </div>
                 <div class="row g-2">
                     <div class="col-6">
@@ -393,13 +473,14 @@
                 @else
                     <label class="form-label small mb-1">{{ __($L . 'national') }}</label>
                     <select name="competition_id" class="form-select mb-2" required>
-                        @foreach($nationales as $c)<option value="{{ $c->id }}" @selected($selection->competition_id === $c->id)>{{ $c->nom }}{{ $c->date_competition ? ' — ' . $c->date_competition->format('d/m/Y') : '' }}</option>@endforeach
+                        @foreach($nationales as $c)<option value="{{ $c->id }}" @selected($selection->competition_id === $c->id)>{{ $c->nom }}{{ $c->datesLabel() ? ' — ' . $c->datesLabel() : '' }}</option>@endforeach
                     </select>
                     <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" name="remplacants" value="1" id="regRemp">
                         <label class="form-check-label" for="regRemp">{{ __($L . 'register_remplacants') }}</label>
                     </div>
                     <div class="small text-muted">{{ __($L . 'register_help') }}</div>
+                    @if($nbForme)<div class="small text-warning-emphasis mt-2"><i class="fas fa-circle-info me-1"></i>{{ __($L . 'register_combat_only', ['forms' => $formsLabel]) }}</div>@endif
                 @endif
             </div>
             <div class="modal-footer">
@@ -431,12 +512,16 @@ document.addEventListener('DOMContentLoaded', function () {
     var form = document.getElementById('athleteForm'), method = document.getElementById('athleteMethod');
     var native = form.querySelector('input[name="date_naissance"]');
     var pickerBox = document.getElementById('pickerBox'), search = document.getElementById('pickerSearch'), list = document.getElementById('pickerList');
-    var fields = ['prenom', 'nom', 'sexe', 'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations'];
+    var FORMS = @json($forms);
+    var fields = ['epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations'];
 
     function setDate(v) { native.value = v || ''; native.dispatchEvent(new Event('input', { bubbles: true })); }
     function fill(data) {
         fields.forEach(function (f) { if (form.elements[f]) form.elements[f].value = data[f] != null ? data[f] : ''; });
         if (!form.elements.statut.value) form.elements.statut.value = 'titulaire';
+        if (!form.elements.epreuve.value) form.elements.epreuve.value = 'combat';
+        if (!form.elements.forme_type.value) form.elements.forme_type.value = 'individuel';
+        toggleEpreuve();
         document.getElementById('fDisciple').value = data.disciple_id || '';
         // Catégorie déjà saisie (modification) : gardée telle quelle ; sinon proposée.
         form.elements.groupe.dataset.manual = data.groupe ? '1' : '';
@@ -455,7 +540,22 @@ document.addEventListener('DOMContentLoaded', function () {
         search.value = ''; list.classList.add('d-none');
         modal.show();
     }
-    document.querySelectorAll('#btnAddAthlete, .js-add').forEach(function (b) { b.addEventListener('click', function () { open(); }); });
+    document.querySelectorAll('.js-add').forEach(function (b) { b.addEventListener('click', function () { open({ epreuve: b.dataset.epreuve || 'combat' }); }); });
+
+    // ---- Épreuve : combat (poids, catégorie de poids) ou formes (type, paire / équipe) ----
+    function isForme() { return form.elements.epreuve.value === 'forme'; }
+    function toggleEpreuve() {
+        var forme = isForme(), team = forme && form.elements.forme_type.value !== 'individuel';
+        modalEl.querySelectorAll('.js-forme').forEach(function (el) { el.style.display = forme ? '' : 'none'; });
+        modalEl.querySelectorAll('.js-team').forEach(function (el) { el.style.display = team ? '' : 'none'; });
+        modalEl.querySelectorAll('.js-combat').forEach(function (el) { el.style.display = forme ? 'none' : ''; });
+        form.elements.forme_type.required = forme;
+        var dl = document.getElementById('groupesList'); dl.innerHTML = '';
+        Object.keys(forme ? formGroups() : PRESETS).forEach(function (g) { var o = document.createElement('option'); o.value = g; dl.appendChild(o); });
+    }
+    function formGroups() { return (form.elements.forme_type.value === 'individuel' ? FORMS.individuel : FORMS.collectif) || {}; }
+    form.elements.epreuve.addEventListener('change', function () { toggleEpreuve(); suggest(); });
+    form.elements.forme_type.addEventListener('change', function () { toggleEpreuve(); suggest(); });
     document.querySelectorAll('.js-edit').forEach(function (b) {
         b.addEventListener('click', function () { open(JSON.parse(b.dataset.athlete), b.dataset.url); });
     });
@@ -471,9 +571,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 var b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action py-1 small';
                 b.textContent = d.prenom + ' ' + d.nom.toUpperCase() + (d.salle ? ' — ' + d.salle : '') + (d.date_naissance ? ' (' + d.date_naissance.slice(0, 4) + ')' : '');
                 b.addEventListener('click', function () {
-                    fill(Object.assign({}, d, { disciple_id: d.id, statut: form.elements.statut.value }));
+                    fill(Object.assign({}, d, { disciple_id: d.id, statut: form.elements.statut.value, epreuve: form.elements.epreuve.value, forme_type: form.elements.forme_type.value, equipe: form.elements.equipe.value }));
                     search.value = b.textContent; list.classList.add('d-none');
-                    form.elements.poids.focus();
+                    (isForme() ? form.elements.equipe : form.elements.poids).focus();
                 });
                 list.appendChild(b);
             });
@@ -488,13 +588,19 @@ document.addEventListener('DOMContentLoaded', function () {
         if (year && !form.elements.groupe.dataset.manual) {
             // Premier groupe d'âge qui convient (« Seniors » avant « Seniors olympiques »).
             var age = YEAR - year;
-            groupe = Object.keys(PRESETS).find(function (g) {
-                var p = PRESETS[g];
-                return (p.age_min == null || age >= p.age_min) && (p.age_max == null || age <= p.age_max);
-            }) || groupe;
+            if (isForme()) {
+                var fg = formGroups();
+                groupe = Object.keys(fg).find(function (g) { return (fg[g][0] == null || age >= fg[g][0]) && (fg[g][1] == null || age <= fg[g][1]); }) || groupe;
+            } else {
+                groupe = Object.keys(PRESETS).find(function (g) {
+                    var p = PRESETS[g];
+                    return (p.age_min == null || age >= p.age_min) && (p.age_max == null || age <= p.age_max);
+                }) || groupe;
+            }
             form.elements.groupe.value = groupe;
         }
         refreshCategories();
+        if (isForme()) return;
         var limits = PRESETS[groupe] && sexe ? PRESETS[groupe][sexe] : null;
         if (limits && !isNaN(poids) && !form.elements.categorie.dataset.manual) {
             var prev = null, label = '';
@@ -525,42 +631,60 @@ document.addEventListener('DOMContentLoaded', function () {
     native.addEventListener('change', suggest);
     native.addEventListener('input', suggest);
 
-    // ---- Délégation : ajout / modification, choix possible d'un disciple ----
+    // ---- Délégation : bureau de la ligue, maîtres, disciples, ou personne extérieure ----
+    var PEOPLE = {!! json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+    var KIND = { bureau: [@json(__($L . 'kind_bureau')), 'bg-primary'], maitre: [@json(__($L . 'kind_maitre')), 'bg-success'], disciple: [@json(__($L . 'kind_disciple')), 'bg-secondary'] };
     var dModalEl = document.getElementById('delegueModal'), dModal = new bootstrap.Modal(dModalEl), dForm = document.getElementById('delegueForm');
-    var dFields = ['fonction', 'fonction_precision', 'prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone', 'observations', 'disciple_id'];
+    var dFields = ['fonction', 'fonction_precision', 'prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone', 'observations'];
     var TD = { add: @json(__($L . 'add_delegue')), edit: @json(__($L . 'edit_delegue')) };
+    var pInput = dForm.querySelector('.js-picker-search'), pBox = dForm.querySelector('.js-picker-list');
+    function showLinked(kind, text) {
+        var on = !!kind;
+        dForm.querySelector('.js-linked').classList.toggle('d-none', !on);
+        dForm.querySelector('.js-free-hint').classList.toggle('d-none', on);
+        if (on) {
+            var k = dForm.querySelector('.js-linked-kind'); k.textContent = KIND[kind][0]; k.className = 'badge js-linked-kind ' + KIND[kind][1];
+            dForm.querySelector('.js-linked-text').textContent = text || '';
+        }
+    }
     function openDelegue(data, url) {
         dForm.reset();
         data = data || {};
         dFields.forEach(function (f) { dForm.elements[f].value = data[f] != null ? data[f] : ''; });
         if (!dForm.elements.fonction.value) dForm.elements.fonction.value = 'coach';
+        dForm.elements.personne.value = data.personne || '';
+        var p = data.personne && PEOPLE.find(function (x) { return x.key === data.personne; });
+        showLinked(data.personne ? (p ? p.kind : data.origine) : null, p ? p.qualite : data.qualite);
         dForm.action = url || dForm.dataset.store;
         dForm.elements._method.value = url ? 'PUT' : 'POST';
         dForm.elements._action_url.value = url || '';
         document.getElementById('delegueTitle').textContent = url ? TD.edit : TD.add;
-        dForm.querySelector('.js-picker-box').style.display = url ? 'none' : '';
+        pInput.value = ''; pBox.classList.add('d-none');
         dModal.show();
     }
     document.querySelectorAll('.js-add-delegue').forEach(function (b) { b.addEventListener('click', function () { openDelegue(); }); });
     document.querySelectorAll('.js-edit-delegue').forEach(function (b) { b.addEventListener('click', function () { openDelegue(JSON.parse(b.dataset.delegue), b.dataset.url); }); });
-    (function () {
-        var input = dForm.querySelector('.js-picker-search'), box = dForm.querySelector('.js-picker-list');
-        input.addEventListener('input', function () {
-            var q = norm(input.value.trim()); box.innerHTML = '';
-            if (q.length < 2) { box.classList.add('d-none'); return; }
-            DISCIPLES.filter(function (d) { return norm(d.prenom + ' ' + d.nom + ' ' + d.nom + ' ' + d.prenom).indexOf(q) !== -1; }).slice(0, 30).forEach(function (d) {
-                var b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action py-1 small';
-                b.textContent = d.prenom + ' ' + d.nom.toUpperCase() + (d.salle ? ' — ' + d.salle : '');
-                b.addEventListener('click', function () {
-                    ['prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone'].forEach(function (f) { dForm.elements[f].value = d[f] != null ? d[f] : ''; });
-                    dForm.elements.disciple_id.value = d.id;
-                    input.value = b.textContent; box.classList.add('d-none');
-                });
-                box.appendChild(b);
+    dForm.querySelector('.js-unlink').addEventListener('click', function () { dForm.elements.personne.value = ''; showLinked(null); });
+    pInput.addEventListener('input', function () {
+        var q = norm(pInput.value.trim()); pBox.innerHTML = '';
+        if (q.length < 2) { pBox.classList.add('d-none'); return; }
+        // Bureau et maîtres d'abord (ordre de la liste), puis disciples.
+        PEOPLE.filter(function (p) { return norm(p.prenom + ' ' + p.nom + ' ' + p.nom + ' ' + p.prenom + ' ' + (p.qualite || '')).indexOf(q) !== -1; }).slice(0, 40).forEach(function (p) {
+            var b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action py-1 small d-flex align-items-center gap-2';
+            var badge = document.createElement('span'); badge.className = 'badge ' + KIND[p.kind][1]; badge.textContent = KIND[p.kind][0];
+            var txt = document.createElement('span'); txt.textContent = p.prenom + ' ' + (p.nom || '').toUpperCase() + (p.qualite ? ' — ' + p.qualite : '');
+            b.appendChild(badge); b.appendChild(txt);
+            b.addEventListener('click', function () {
+                ['prenom', 'nom', 'sexe', 'grade_id', 'numero_licence', 'telephone'].forEach(function (f) { dForm.elements[f].value = p[f] != null ? p[f] : ''; });
+                dForm.elements.personne.value = p.key;
+                if (p.kind === 'bureau' && dForm.elements.fonction.value === 'coach') dForm.elements.fonction.value = 'officiel';
+                showLinked(p.kind, p.qualite);
+                pInput.value = ''; pBox.classList.add('d-none');
             });
-            box.classList.toggle('d-none', !box.children.length);
+            pBox.appendChild(b);
         });
-    })();
+        pBox.classList.toggle('d-none', !pBox.children.length);
+    });
 
     @if($errors->any() && old('prenom') && old('_form') === 'delegue')
         openDelegue({!! json_encode($oldInput, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}, {!! json_encode(old("_action_url") ?: null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!});

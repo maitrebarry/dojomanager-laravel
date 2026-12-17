@@ -35,7 +35,7 @@
                                 <select name="competition_id" class="form-select form-select-sm" id="newNational">
                                     <option value="">{{ __($L . 'national_none') }}</option>
                                     @foreach($nationales as $c)
-                                        <option value="{{ $c->id }}" data-nom="{{ $c->nom }}" data-date="{{ $c->date_competition?->toDateString() }}" data-lieu="{{ $c->lieu }}">{{ $c->nom }}{{ $c->date_competition ? ' — ' . $c->date_competition->format('d/m/Y') : '' }}</option>
+                                        <option value="{{ $c->id }}" data-nom="{{ $c->nom }}" data-date="{{ $c->date_competition?->toDateString() }}" data-fin="{{ $c->date_fin?->toDateString() }}" data-lieu="{{ $c->lieu }}">{{ $c->nom }}{{ $c->datesLabel() ? ' — ' . $c->datesLabel() : '' }}</option>
                                     @endforeach
                                 </select>
                                 <div class="form-text">{{ __($L . 'national_help') }}</div>
@@ -43,10 +43,15 @@
                         @endif
                         <div class="row g-2 mb-3">
                             <div class="col-6">
-                                <label class="form-label small mb-1">{{ __($L . 'date') }}</label>
+                                <label class="form-label small mb-1">{{ __($L . 'date_debut') }}</label>
                                 <input type="date" name="date_competition" value="{{ old('date_competition') }}" class="form-control form-control-sm">
                             </div>
                             <div class="col-6">
+                                <label class="form-label small mb-1">{{ __($L . 'date_fin') }}</label>
+                                <input type="date" name="date_fin" value="{{ old('date_fin') }}" class="form-control form-control-sm @error('date_fin') is-invalid @enderror">
+                                @error('date_fin')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-12">
                                 <label class="form-label small mb-1">{{ __($L . 'lieu') }}</label>
                                 <input type="text" name="lieu" value="{{ old('lieu') }}" class="form-control form-control-sm" maxlength="180">
                             </div>
@@ -80,14 +85,15 @@
                                     @if($s->competition)<div class="small text-muted"><i class="fas fa-trophy me-1"></i>{{ $s->competition->nom }}</div>@endif
                                 </td>
                                 @unless($canCreate && $ligues->isEmpty())<td>{{ $s->ligue?->nom }}</td>@endunless
-                                <td class="small">{{ $s->date_competition?->format('d/m/Y') ?? '—' }}@if($s->lieu)<div class="text-muted">{{ $s->lieu }}</div>@endif</td>
+                                <td class="small">{{ $s->datesLabel() ?? '—' }}@if($s->lieu)<div class="text-muted">{{ $s->lieu }}</div>@endif</td>
                                 <td class="text-center"><span class="fw-semibold">{{ $s->athletes_count }}</span> <span class="small text-muted">({{ $s->titulaires_count }} {{ mb_strtolower(__($L . 'col_titulaires')) }})</span>@if($s->delegues_count)<div class="small text-muted"><i class="fas fa-user-tie me-1"></i>{{ __($L . 'delegation') }} : {{ $s->delegues_count }}</div>@endif</td>
                                 <td>
                                     <span class="badge bg-{{ $badge[$s->statut] ?? 'secondary' }}">{{ __($L . 'statut_' . $s->statut) }}</span>
                                     @if($s->statut === 'envoyee' && $s->envoyee_at)<div class="small text-muted">{{ __($L . 'sent_on', ['date' => $s->envoyee_at->format('d/m/Y')]) }}</div>@endif
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <a href="{{ route('admin.selections.pdf', $s) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="{{ __($L . 'pdf') }}"><i class="fas fa-file-pdf"></i></a>
+                                    <a href="{{ route('admin.selections.pdf', $s) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="{{ __($L . 'pdf') }}"><i class="fas fa-print"></i></a>
+                                    <a href="{{ route('admin.selections.pdf', [$s, 'version' => 'federation']) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="{{ __($L . 'pdf_federation') }}"><i class="fas fa-file-pdf"></i></a>
                                     <a href="{{ route('admin.selections.show', $s) }}" class="btn btn-sm btn-outline-primary">{{ __($L . 'open') }}</a>
                                 </td>
                             </tr>
@@ -111,6 +117,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!o || !o.value) return;
         if (!form.titre.value) form.titre.value = o.dataset.nom;
         if (o.dataset.date) form.date_competition.value = o.dataset.date;
+        form.date_fin.value = o.dataset.fin || '';
         if (o.dataset.lieu && !form.lieu.value) form.lieu.value = o.dataset.lieu;
     });
 });

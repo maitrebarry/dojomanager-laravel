@@ -39,7 +39,7 @@
                 @forelse($competitions as $c)
                     <tr>
                         <td class="fw-semibold">{{ $c->nom }}</td>
-                        <td>{{ optional($c->date_competition)->format('d/m/Y') ?? '-' }}</td>
+                        <td>{{ $c->datesLabel() ?? '-' }}</td>
                         <td>{{ $c->lieu ?? '-' }}</td>
                         <td>{{ $c->type ?? '-' }}</td>
                         <td class="text-center">{{ $c->athletes_count }}</td>

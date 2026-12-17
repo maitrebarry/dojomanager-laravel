@@ -11,8 +11,17 @@ class SelectionAthlete extends Model
 {
     public const RESULTATS = ['or', 'argent', 'bronze', 'participant'];
 
+    /** Épreuves d'un championnat : combat et formes techniques (poomsae, kata). */
+    public const EPREUVES = ['combat', 'forme'];
+
+    /** Formes : individuel, paire (mixte, 2 athlètes) ou équipe (3 du même sexe). */
+    public const FORME_TYPES = ['individuel', 'paire', 'equipe'];
+
+    /** Effectif attendu d'une paire / équipe. */
+    public const FORME_SIZE = ['paire' => 2, 'equipe' => 3];
+
     protected $fillable = [
-        'selection_id', 'disciple_id', 'source', 'source_competition_id', 'source_athlete_id',
+        'selection_id', 'disciple_id', 'source', 'epreuve', 'forme_type', 'equipe', 'source_competition_id', 'source_athlete_id',
         'resultat', 'victoires', 'resultat_libelle', 'prenom', 'nom', 'sexe', 'date_naissance',
         'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id',
         'numero_licence', 'telephone', 'statut', 'observations',
@@ -59,10 +68,23 @@ class SelectionAthlete extends Model
         return ['key' => KnownAthletes::nameKey($this->prenom, $this->nom), 'year' => $this->date_naissance?->year];
     }
 
-    /** « Seniors garçons -68 kg » */
-    public function categoryLabel(): string
+    public function isForme(): bool
+    {
+        return $this->epreuve === 'forme';
+    }
+
+    /**
+     * « Seniors garçons -68 kg » (combat) ; « Poomsae · Juniors filles · Individuel »,
+     * « Poomsae · Cadets · Paire mixte » (formes).
+     */
+    public function categoryLabel(string $formsLabel = 'Poomsae'): string
     {
         $sexe = match ($this->sexe) { 'M' => 'garçons', 'F' => 'filles', default => '' };
+        if ($this->isForme()) {
+            $type = match ($this->forme_type) { 'paire' => 'Paire mixte', 'equipe' => 'Équipe', default => 'Individuel' };
+
+            return implode(' · ', array_filter([$formsLabel, trim($this->groupe . ' ' . ($this->forme_type === 'paire' ? '' : $sexe)) ?: null, $type]));
+        }
 
         return trim(implode(' ', array_filter([$this->groupe, $this->groupe ? $sexe : null, $this->categorie])));
     }

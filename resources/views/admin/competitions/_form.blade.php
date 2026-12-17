@@ -6,13 +6,19 @@
 <div class="card border-0 shadow-sm">
     <div class="card-body">
         <div class="row g-3">
-            <div class="col-md-8">
+            <div class="col-md-6">
                 <label class="form-label">{{ __('messages.competitions.name') }} <span class="text-danger">*</span></label>
                 <input type="text" name="nom" class="form-control" value="{{ old('nom', $competition->nom) }}" required>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label class="form-label">{{ __('messages.competitions.date') }}</label>
                 <input type="date" name="date_competition" class="form-control" value="{{ old('date_competition', optional($competition->date_competition)->format('Y-m-d')) }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">{{ __('messages.competitions.date_fin') }}</label>
+                <input type="date" name="date_fin" class="form-control @error('date_fin') is-invalid @enderror" value="{{ old('date_fin', optional($competition->date_fin)->format('Y-m-d')) }}">
+                @error('date_fin')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <div class="form-text">{{ __('messages.competitions.date_fin_help') }}</div>
             </div>
             <div class="col-md-6">
                 <label class="form-label">{{ __('messages.competitions.place') }}</label>

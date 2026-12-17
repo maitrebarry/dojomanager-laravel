@@ -21,6 +21,7 @@ class Competition extends Model
     protected $fillable = [
         'nom',
         'date_competition',
+        'date_fin',
         'lieu',
         'type',
         'bronze',
@@ -38,6 +39,7 @@ class Competition extends Model
 
     protected $casts = [
         'date_competition' => 'date',
+        'date_fin' => 'date',
         'pesee_cloturee_at' => 'datetime',
         'ordre_groupes' => 'array',
     ];
@@ -139,6 +141,23 @@ class Competition extends Model
             'rest' => $this->repos_s ?? $default['rest'],
             'rounds' => $this->manches ?? $default['rounds'],
         ];
+    }
+
+    /** « 20/03/2027 » ou, sur plusieurs jours, « 20 → 21/03/2027 ». */
+    public function datesLabel(): ?string
+    {
+        return \App\Support\DateRange::label($this->date_competition, $this->date_fin);
+    }
+
+    /** Jours de la compétition (du premier au dernier), au format Y-m-d. */
+    public function days(): array
+    {
+        if (! $this->date_competition) {
+            return [];
+        }
+        $end = $this->date_fin && $this->date_fin->gt($this->date_competition) ? $this->date_fin : $this->date_competition;
+
+        return collect(\Carbon\CarbonPeriod::create($this->date_competition, $end))->map(fn ($d) => $d->toDateString())->take(10)->all();
     }
 
     /** Année de référence pour l'âge sportif (année de la compétition − année de naissance). */
