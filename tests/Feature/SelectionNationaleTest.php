@@ -206,6 +206,26 @@ class SelectionNationaleTest extends TestCase
         $this->assertSame([$dan->id, 'SEG-CN-1', '99999999', '1998-05-04', 'Dojo A'], [$nu->grade_id, $nu->numero_licence, $nu->telephone, $nu->date_naissance->toDateString(), $nu->club]);
         $this->assertEquals(67.1, $ibra->fresh()->poids);
         $this->get(route('admin.selections.show', $selection))->assertViewHas('completed', 0);
+
+        // Cartes de licence : la ceinture noire et le compte maître sont retenus pour l'atelier.
+        $this->assertSame($cn->id, $selection->athletes()->where('nom', 'COULIBALY')->value('ceinture_noire_id'));
+        $this->assertSame($maitre->id, $selection->athletes()->where('nom', 'DJIRÉ')->value('user_id'));
+        $cards = $this->get(route('admin.selections.show', $selection))->assertSee(__('messages.selections.cards'))->viewData('cards');
+        $this->assertStringContainsString('manuelle_ids=' . $cn->id, urldecode($cards['athletes']));
+        $this->assertStringContainsString('user_ids=' . $maitre->id, urldecode($cards['athletes']));
+        $this->assertSame(['KONE', 'SANOGO'], $cards['athletes_without']->pluck('nom')->sort()->values()->all());
+
+        // Fiches des combattants sans fiche : créées (matricule de la ligue), inscriptions reliées.
+        $this->post(route('admin.selections.fiches', $selection))->assertSessionHas('success');
+        $kone = $selection->athletes()->where('nom', 'KONE')->first();
+        $this->assertNotNull($kone->disciple_id);
+        $this->assertNotNull($kone->numero_licence);
+        $this->assertSame($kone->disciple_id, \App\Models\CompetitionAthlete::where('nom', 'KONE')->value('disciple_id'));
+        $cards = $this->get(route('admin.selections.show', $selection))->viewData('cards');
+        $this->assertTrue($cards['athletes_without']->isEmpty());
+        $this->get($cards['all'])->assertOk()->assertSee('KONE')->assertSee('COULIBALY');
+        // Un VP (lecture seule) ou la fédération ne crée pas de fiches.
+        $this->actingAs($this->fedUser)->post(route('admin.selections.fiches', $selection))->assertForbidden();
     }
 
     public function test_competition_over_two_days(): void

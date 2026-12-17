@@ -106,6 +106,7 @@ Route::middleware('auth')->group(function () {
         Route::post('selections/{selection}/envoyer', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'send'])->name('selections.send');
         Route::post('selections/{selection}/reprendre', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'reopen'])->name('selections.reopen');
         Route::post('selections/{selection}/inscrire', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'register'])->name('selections.register');
+        Route::post('selections/{selection}/fiches', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'createFiches'])->name('selections.fiches');
         Route::get('selections/{selection}/pdf', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'pdf'])->name('selections.pdf');
         Route::get('cartes-salle', [\App\Http\Controllers\Admin\CarteSalleController::class, 'index'])->name('cartes-salle.index');
         Route::post('cartes-salle/tarif', [\App\Http\Controllers\Admin\CarteSalleController::class, 'saveTarif'])->name('cartes-salle.tarif');

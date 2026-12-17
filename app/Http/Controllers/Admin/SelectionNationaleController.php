@@ -112,6 +112,7 @@ class SelectionNationaleController extends Controller
                 ->orderBy('type_grade')->orderByDesc('niveau')->get(['id', 'nom_grade', 'type_grade', 'niveau']),
             'candidates' => $candidates->values(),
             'completed' => $completed,
+            'cards' => $this->isLigueOf($selection, $user) ? $this->cardLinks($selection) : null,
             'people' => $this->canEdit($selection, $user) ? $this->delegationCandidates($selection)->values() : collect(),
             'presets' => $profile['presets'] ?? [],
             'nationales' => $this->nationalCompetitions($selection->federation_id, $user),
@@ -588,6 +589,91 @@ class SelectionNationaleController extends Controller
     }
 
     /**
+     * Cartes de licence régionale des sélectionnés et de la délégation : liens vers l'atelier des
+     * cartes (disciples, comptes, ceintures noires), et personnes sans fiche (pas de carte).
+     */
+    private function cardLinks(SelectionNationale $selection): array
+    {
+        $athletes = $selection->athletes()->get();
+        $delegues = $selection->delegues()->get();
+        $url = function ($people) {
+            $ids = fn ($f) => $people->pluck($f)->filter()->unique()->implode(',');
+            $query = array_filter(['ids' => $ids('disciple_id'), 'user_ids' => $ids('user_id'), 'manuelle_ids' => $ids('ceinture_noire_id')]);
+
+            return $query ? route('admin.licences.atelier', $query) : null;
+        };
+
+        return [
+            'all' => $url($athletes->concat($delegues)),
+            'athletes' => $url($athletes),
+            'delegation' => $url($delegues),
+            'count' => $athletes->filter->hasFiche()->count() + $delegues->filter(fn ($d) => $d->disciple_id || $d->user_id)->count(),
+            'athletes_without' => $athletes->reject->hasFiche()->values(),
+            'delegues_without' => $delegues->reject(fn ($d) => $d->disciple_id || $d->user_id)->values(),
+        ];
+    }
+
+    /**
+     * Combattants retenus sans fiche (venus des compétitions ou saisis à la main) : une fiche
+     * disciple est créée dans leur salle (d'après leur club, sinon « SANS SALLE »), avec un
+     * matricule de la ligue, pour pouvoir imprimer leur carte de licence. Une personne déjà
+     * disciple de la ligue est seulement reliée.
+     */
+    public function createFiches(Request $request, SelectionNationale $selection): RedirectResponse
+    {
+        $user = $request->user();
+        $this->guard($selection, $user);
+        abort_unless($this->isLigueOf($selection, $user) && ! $user->isReadOnly(), 403);
+        $ligue = $selection->ligue;
+        $disciples = $this->disciplesOf($selection);
+        $salles = Salle::where('ligue_id', $ligue->id)->where('nom', '!=', Salle::SANS_SALLE)->get(['id', 'nom']);
+        $created = 0;
+        $linked = 0;
+
+        DB::transaction(function () use ($selection, $ligue, $disciples, $salles, &$created, &$linked) {
+            foreach ($selection->athletes()->get()->reject->hasFiche() as $athlete) {
+                $person = $athlete->personKey();
+                $disciple = $disciples->first(fn ($d) => KnownAthletes::samePerson(['key' => KnownAthletes::nameKey($d->prenom, $d->nom), 'year' => $d->date_naissance?->year], $person));
+                if ($disciple) {
+                    $linked++;
+                } else {
+                    $clubKey = KnownAthletes::clubKey($athlete->club);
+                    $salleId = $athlete->salle_id
+                        ?? ($clubKey !== '' ? $salles->first(fn ($s) => KnownAthletes::clubKey($s->nom) === $clubKey)?->id : null)
+                        ?? Salle::sansSalleFor($ligue->id)->id;
+                    $disciple = Disciple::create([
+                        'prenom' => $athlete->prenom,
+                        'nom' => $athlete->nom,
+                        'nom_complet' => trim($athlete->prenom . ' ' . $athlete->nom),
+                        'sexe' => $athlete->sexe,
+                        'date_naissance' => $athlete->date_naissance,
+                        'telephone' => $athlete->telephone,
+                        'grade_id' => $athlete->grade_id,
+                        'date_inscription' => now()->toDateString(),
+                        'salle_id' => $salleId,
+                        'nmle' => \App\Support\MatriculeGenerator::nextForLigue($ligue),
+                    ]);
+                    $disciples->push($disciple);
+                    $created++;
+                }
+                $athlete->disciple_id = $disciple->id;
+                $athlete->numero_licence ??= $disciple->nmle;
+                $athlete->salle_id ??= Salle::whereKey($disciple->salle_id)->where('nom', '!=', Salle::SANS_SALLE)->value('id');
+                $athlete->save();
+
+                // Ses inscriptions aux compétitions de la ligue sont reliées à la fiche.
+                CompetitionAthlete::whereNull('disciple_id')
+                    ->whereHas('competition', fn ($q) => $q->where('ligue_id', $ligue->id))
+                    ->with('competition:id,date_competition')->get()
+                    ->filter(fn ($a) => KnownAthletes::samePerson(['key' => KnownAthletes::nameKey($a->prenom, $a->nom), 'year' => KnownAthletes::birthYear($a)], $person))
+                    ->each(fn ($a) => $a->forceFill(['disciple_id' => $disciple->id])->saveQuietly());
+            }
+        });
+
+        return back()->with('success', __('messages.selections.fiches_done', ['created' => $created, 'linked' => $linked]));
+    }
+
+    /**
      * Athlètes déjà dans la sélection : leurs cases vides sont complétées d'après la même
      * personne enregistrée ailleurs (disciple, ceinture noire, combattant d'une compétition de
      * la ligue). Rien de ce qui est déjà saisi n'est remplacé ; une personne reconnue sans
@@ -600,7 +686,9 @@ class SelectionNationaleController extends Controller
         }
         $completed = 0;
         foreach ($selection->athletes()->get() as $athlete) {
-            $person = $athlete->disciple_id ? $candidates->get('d:' . $athlete->disciple_id) : null;
+            $person = $athlete->disciple_id ? $candidates->get('d:' . $athlete->disciple_id)
+                : ($athlete->ceinture_noire_id ? $candidates->get('c:' . $athlete->ceinture_noire_id)
+                : ($athlete->user_id ? $candidates->get('u:' . $athlete->user_id) : null));
             if (! $person) {
                 $matches = $candidates->filter(fn ($c) => KnownAthletes::samePerson($athlete->personKey(),
                     ['key' => KnownAthletes::nameKey($c['prenom'], $c['nom']), 'year' => $c['date_naissance'] ? (int) substr($c['date_naissance'], 0, 4) : null]));
@@ -609,7 +697,7 @@ class SelectionNationaleController extends Controller
             if (! $person) {
                 continue;
             }
-            $fields = ['sexe', 'date_naissance', 'salle_id', 'grade_id', 'numero_licence', 'telephone', 'disciple_id'];
+            $fields = ['sexe', 'date_naissance', 'salle_id', 'grade_id', 'numero_licence', 'telephone', 'disciple_id', 'user_id', 'ceinture_noire_id'];
             if (! $athlete->isForme()) {
                 $fields[] = 'poids';
             }
@@ -650,7 +738,7 @@ class SelectionNationaleController extends Controller
         $add = function (string $key, string $kind, array $data) use ($people, $known) {
             $data += ['sexe' => null, 'date_naissance' => null, 'salle_id' => null, 'salle' => null, 'club' => null,
                 'grade_id' => null, 'numero_licence' => null, 'telephone' => null, 'poids' => null, 'groupe' => null,
-                'disciple_id' => null, 'last' => null];
+                'disciple_id' => null, 'user_id' => null, 'ceinture_noire_id' => null, 'last' => null];
             $data['sexe'] = in_array($data['sexe'], ['M', 'F'], true) ? $data['sexe'] : null;
             $people->put($key, ['key' => $key, 'kind' => $kind] + $data);
             $known->push(['key' => KnownAthletes::nameKey($data['prenom'], $data['nom']), 'year' => $data['date_naissance'] ? (int) substr($data['date_naissance'], 0, 4) : null]);
@@ -686,6 +774,7 @@ class SelectionNationaleController extends Controller
                     'prenom' => (string) $c->prenom, 'nom' => (string) $c->nom, 'sexe' => $c->sexe, 'date_naissance' => $c->date_naissance?->toDateString(),
                     'salle_id' => $c->salle && $c->salle->ligue_id === $c->ligue_id && ! $c->salle->isSansSalle() ? $c->salle_id : null,
                     'salle' => $c->salle?->nom, 'grade_id' => $c->grade_id, 'numero_licence' => $c->nmle, 'telephone' => $c->telephone,
+                    'ceinture_noire_id' => $c->id,
                 ]);
             });
 
@@ -707,6 +796,7 @@ class SelectionNationaleController extends Controller
                     'prenom' => $prenom, 'nom' => $nom, 'date_naissance' => $birth?->toDateString(),
                     'salle_id' => $u->salle && ! $u->salle->isSansSalle() ? $u->salle_id : null, 'salle' => $u->salle?->nom,
                     'grade_id' => $u->grade_id, 'numero_licence' => $u->matricule, 'telephone' => $u->phone,
+                    'user_id' => $u->id,
                 ]);
             });
 
@@ -801,8 +891,10 @@ class SelectionNationaleController extends Controller
             if (! $person) {
                 throw ValidationException::withMessages(['personne' => __('messages.selections.person_invalid')]);
             }
-            if ($person['disciple_id']) {
-                $data['disciple_id'] = $person['disciple_id'];
+            foreach (['disciple_id', 'user_id', 'ceinture_noire_id'] as $link) {
+                if ($person[$link]) {
+                    $data[$link] = $person[$link];
+                }
             }
             foreach (['salle_id', 'grade_id', 'numero_licence', 'telephone', 'date_naissance', 'club'] as $field) {
                 $data[$field] ??= $person[$field];

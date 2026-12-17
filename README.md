@@ -545,6 +545,11 @@ accompagne :
    naissance, le sexe et le poids. Une même personne n'est jamais ajoutée deux fois. À
    l'ouverture de la sélection, les cases vides des athlètes déjà retenus sont complétées
    d'après leur fiche, sans rien remplacer de ce qui est saisi.
+   **Cartes de licence régionale** : le bouton « Cartes de licence » ouvre l'atelier des cartes
+   avec les sélectionnés, la délégation ou les deux (disciples, comptes, ceintures noires ;
+   seules les licences payées de l'année s'impriment). Un sélectionné sans fiche est signalé ;
+   « Créer leurs fiches » lui crée une fiche disciple (salle de son club, sinon « SANS SALLE »,
+   matricule de la ligue) et relie ses inscriptions aux compétitions.
 4. **Délégation** : chef de délégation, coachs, arbitres, médecin, officiels, chacun avec
    grade, licence et téléphone. Un membre se choisit parmi le bureau de la ligue, les
    maîtres des salles ou les disciples (sa qualité est reprise : « Maître — Nieleni »,

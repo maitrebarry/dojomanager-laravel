@@ -21,7 +21,7 @@ class SelectionAthlete extends Model
     public const FORME_SIZE = ['paire' => 2, 'equipe' => 3];
 
     protected $fillable = [
-        'selection_id', 'disciple_id', 'source', 'epreuve', 'forme_type', 'equipe', 'source_competition_id', 'source_athlete_id',
+        'selection_id', 'disciple_id', 'user_id', 'ceinture_noire_id', 'source', 'epreuve', 'forme_type', 'equipe', 'source_competition_id', 'source_athlete_id',
         'resultat', 'victoires', 'resultat_libelle', 'prenom', 'nom', 'sexe', 'date_naissance',
         'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id',
         'numero_licence', 'telephone', 'statut', 'observations',
@@ -66,6 +66,12 @@ class SelectionAthlete extends Model
     public function personKey(): array
     {
         return ['key' => KnownAthletes::nameKey($this->prenom, $this->nom), 'year' => $this->date_naissance?->year];
+    }
+
+    /** A une fiche (disciple, compte ou ceinture noire) d'où imprimer sa carte de licence. */
+    public function hasFiche(): bool
+    {
+        return (bool) ($this->disciple_id || $this->user_id || $this->ceinture_noire_id);
     }
 
     public function isForme(): bool

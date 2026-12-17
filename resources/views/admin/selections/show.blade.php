@@ -19,6 +19,20 @@
             <a href="{{ route('admin.selections.pdf', $selection) }}" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-print me-1"></i> {{ __($L . 'pdf') }}</a>
             <a href="{{ route('admin.selections.pdf', [$selection, 'version' => 'federation']) }}" target="_blank" class="btn btn-outline-secondary" title="{{ __($L . 'pdf_federation_help') }}"><i class="fas fa-file-pdf me-1"></i> {{ __($L . 'pdf_federation') }}</a>
         </div>
+        @if($cards)
+            <div class="btn-group shadow-sm">
+                <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" @disabled(!$cards['all'])>
+                    <i class="fas fa-id-card me-1"></i> {{ __($L . 'cards') }} <span class="badge bg-dark ms-1">{{ $cards['count'] }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item {{ $cards['all'] ? '' : 'disabled' }}" href="{{ $cards['all'] ?? '#' }}"><i class="fas fa-users me-2"></i>{{ __($L . 'cards_all') }}</a></li>
+                    <li><a class="dropdown-item {{ $cards['athletes'] ? '' : 'disabled' }}" href="{{ $cards['athletes'] ?? '#' }}"><i class="fas fa-user-ninja me-2"></i>{{ __($L . 'cards_athletes') }}</a></li>
+                    <li><a class="dropdown-item {{ $cards['delegation'] ? '' : 'disabled' }}" href="{{ $cards['delegation'] ?? '#' }}"><i class="fas fa-people-group me-2"></i>{{ __($L . 'cards_delegation') }}</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><span class="dropdown-item-text small text-muted" style="max-width: 320px; white-space: normal;">{{ __($L . 'cards_help') }}</span></li>
+                </ul>
+            </div>
+        @endif
     </div>
 @endsection
 
@@ -72,6 +86,27 @@
         </div>
     </div>
 </div>
+
+@if($cards && ($cards['athletes_without']->isNotEmpty() || $cards['delegues_without']->isNotEmpty()))
+<div class="alert alert-warning small d-flex flex-wrap align-items-center gap-2">
+    <div class="flex-grow-1">
+        <i class="fas fa-id-card me-1"></i>
+        @if($cards['athletes_without']->isNotEmpty())
+            <strong>{{ trans_choice($L . 'cards_athletes_without', $cards['athletes_without']->count(), ['count' => $cards['athletes_without']->count()]) }}</strong>
+            <span class="text-muted">{{ $cards['athletes_without']->map->fullName()->take(12)->implode(', ') }}{{ $cards['athletes_without']->count() > 12 ? '…' : '' }}</span>
+        @endif
+        @if($cards['delegues_without']->isNotEmpty())
+            <div class="mt-1">{{ trans_choice($L . 'cards_delegues_without', $cards['delegues_without']->count(), ['count' => $cards['delegues_without']->count()]) }}
+                <span class="text-muted">{{ $cards['delegues_without']->map(fn ($d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->implode(', ') }}</span></div>
+        @endif
+    </div>
+    @if($cards['athletes_without']->isNotEmpty() && !auth()->user()->isReadOnly())
+        <form method="POST" action="{{ route('admin.selections.fiches', $selection) }}" onsubmit="return dojoConfirmAction(this, @js(__($L . 'fiches_confirm')))">
+            @csrf <button type="submit" class="btn btn-sm btn-warning"><i class="fas fa-user-plus me-1"></i> {{ __($L . 'fiches_create') }}</button>
+        </form>
+    @endif
+</div>
+@endif
 
 @if($errors->any())
     <div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
