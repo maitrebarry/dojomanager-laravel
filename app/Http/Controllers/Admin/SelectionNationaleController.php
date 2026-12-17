@@ -94,6 +94,8 @@ class SelectionNationaleController extends Controller
     {
         $user = $request->user();
         $this->guard($selection, $user);
+        $candidates = $this->canEdit($selection, $user) ? $this->athleteCandidates($selection) : collect();
+        $completed = $this->completeFromKnown($selection, $candidates);
         $selection->load(['ligue', 'competition', 'athletes.salle', 'athletes.grade', 'athletes.sourceCompetition', 'delegues.grade']);
         $profile = Discipline::forFederation($selection->federation);
 
@@ -108,7 +110,8 @@ class SelectionNationaleController extends Controller
             'salles' => Salle::where('ligue_id', $selection->ligue_id)->where('nom', '!=', Salle::SANS_SALLE)->orderBy('nom')->get(['id', 'nom']),
             'grades' => Grade::where(fn ($q) => $q->whereNull('federation_id')->orWhere('federation_id', $selection->federation_id))
                 ->orderBy('type_grade')->orderByDesc('niveau')->get(['id', 'nom_grade', 'type_grade', 'niveau']),
-            'disciples' => $this->canEdit($selection, $user) ? $this->disciplesOf($selection) : collect(),
+            'candidates' => $candidates->values(),
+            'completed' => $completed,
             'people' => $this->canEdit($selection, $user) ? $this->delegationCandidates($selection)->values() : collect(),
             'presets' => $profile['presets'] ?? [],
             'nationales' => $this->nationalCompetitions($selection->federation_id, $user),
@@ -585,6 +588,146 @@ class SelectionNationaleController extends Controller
     }
 
     /**
+     * Athlètes déjà dans la sélection : leurs cases vides sont complétées d'après la même
+     * personne enregistrée ailleurs (disciple, ceinture noire, combattant d'une compétition de
+     * la ligue). Rien de ce qui est déjà saisi n'est remplacé ; une personne reconnue sans
+     * ambiguïté seulement. Renvoie le nombre d'athlètes complétés.
+     */
+    private function completeFromKnown(SelectionNationale $selection, $candidates): int
+    {
+        if ($candidates->isEmpty()) {
+            return 0;
+        }
+        $completed = 0;
+        foreach ($selection->athletes()->get() as $athlete) {
+            $person = $athlete->disciple_id ? $candidates->get('d:' . $athlete->disciple_id) : null;
+            if (! $person) {
+                $matches = $candidates->filter(fn ($c) => KnownAthletes::samePerson($athlete->personKey(),
+                    ['key' => KnownAthletes::nameKey($c['prenom'], $c['nom']), 'year' => $c['date_naissance'] ? (int) substr($c['date_naissance'], 0, 4) : null]));
+                $person = $matches->count() === 1 ? $matches->first() : null;
+            }
+            if (! $person) {
+                continue;
+            }
+            $fields = ['sexe', 'date_naissance', 'salle_id', 'grade_id', 'numero_licence', 'telephone', 'disciple_id'];
+            if (! $athlete->isForme()) {
+                $fields[] = 'poids';
+            }
+            foreach ($fields as $field) {
+                if (blank($athlete->{$field}) && filled($person[$field] ?? null)) {
+                    $athlete->{$field} = $person[$field];
+                }
+            }
+            if (blank($athlete->club)) {
+                $athlete->club = $person['club'] ?? ($athlete->salle_id ? Salle::whereKey($athlete->salle_id)->value('nom') : null);
+            }
+            if ($athlete->isDirty()) {
+                $athlete->save();
+                $completed++;
+            }
+        }
+
+        return $completed;
+    }
+
+    /**
+     * Personnes proposées dans l'ajout manuel d'un athlète, une seule fois chacune : disciples
+     * de la ligue, ceintures noires saisies à la main, comptes ceinture noire (maîtres, bureau)
+     * et combattants des compétitions de la ligue sans fiche disciple. Clés « d:id », « c:id »,
+     * « u:id » et « a:id ». Le dernier poids et la dernière catégorie de compétition sont repris.
+     *
+     * @return \Illuminate\Support\Collection<string, array>
+     */
+    private function athleteCandidates(SelectionNationale $selection)
+    {
+        $people = collect();
+        $known = collect(); // [key, year] des personnes déjà proposées
+        $same = function (string $prenom, string $nom, ?int $year) use ($known) {
+            $person = ['key' => KnownAthletes::nameKey($prenom, $nom), 'year' => $year];
+
+            return $known->contains(fn ($k) => KnownAthletes::samePerson($k, $person));
+        };
+        $add = function (string $key, string $kind, array $data) use ($people, $known) {
+            $data += ['sexe' => null, 'date_naissance' => null, 'salle_id' => null, 'salle' => null, 'club' => null,
+                'grade_id' => null, 'numero_licence' => null, 'telephone' => null, 'poids' => null, 'groupe' => null,
+                'disciple_id' => null, 'last' => null];
+            $data['sexe'] = in_array($data['sexe'], ['M', 'F'], true) ? $data['sexe'] : null;
+            $people->put($key, ['key' => $key, 'kind' => $kind] + $data);
+            $known->push(['key' => KnownAthletes::nameKey($data['prenom'], $data['nom']), 'year' => $data['date_naissance'] ? (int) substr($data['date_naissance'], 0, 4) : null]);
+        };
+
+        // Inscriptions aux compétitions de la ligue, les plus récentes d'abord.
+        $inscriptions = CompetitionAthlete::with('competition:id,nom,date_competition')
+            ->whereHas('competition', fn ($q) => $q->where('ligue_id', $selection->ligue_id))
+            ->get()
+            ->sortByDesc(fn ($a) => [$a->competition?->date_competition?->toDateString(), $a->competition_id, $a->id])
+            ->values();
+        $lastOf = fn ($a) => $a ? ['poids' => $a->poids !== null ? round((float) $a->poids, 2) : null, 'groupe' => $a->groupe,
+            'last' => $a->competition?->nom . ($a->poids !== null ? ' · ' . rtrim(rtrim(number_format((float) $a->poids, 1, '.', ''), '0'), '.') . ' kg' : '')] : [];
+        $byDisciple = $inscriptions->whereNotNull('disciple_id')->unique('disciple_id')->keyBy('disciple_id');
+
+        $disciples = $this->disciplesOf($selection);
+        foreach ($disciples as $d) {
+            $add('d:' . $d->id, 'disciple', [
+                'prenom' => $d->prenom, 'nom' => $d->nom, 'sexe' => $d->sexe, 'date_naissance' => $d->date_naissance?->toDateString(),
+                'salle_id' => $d->salle && ! $d->salle->isSansSalle() ? $d->salle_id : null, 'salle' => $d->salle?->nom,
+                'grade_id' => $d->grade_id, 'numero_licence' => $d->nmle, 'telephone' => $d->telephone, 'disciple_id' => $d->id,
+            ] + $lastOf($byDisciple->get($d->id)));
+        }
+
+        // Ceintures noires saisies à la main dans la ligue (pas encore fusionnées avec un disciple).
+        \App\Models\CeintureNoireManuelle::active()->with('salle:id,nom,ligue_id')->where('ligue_id', $selection->ligue_id)
+            ->orderBy('nom')->get()
+            ->each(function ($c) use ($add, $same) {
+                if ($same((string) $c->prenom, (string) $c->nom, $c->date_naissance?->year)) {
+                    return;
+                }
+                $add('c:' . $c->id, 'ceinture_noire', [
+                    'prenom' => (string) $c->prenom, 'nom' => (string) $c->nom, 'sexe' => $c->sexe, 'date_naissance' => $c->date_naissance?->toDateString(),
+                    'salle_id' => $c->salle && $c->salle->ligue_id === $c->ligue_id && ! $c->salle->isSansSalle() ? $c->salle_id : null,
+                    'salle' => $c->salle?->nom, 'grade_id' => $c->grade_id, 'numero_licence' => $c->nmle, 'telephone' => $c->telephone,
+                ]);
+            });
+
+        // Comptes ceinture noire de la ligue (maîtres, bureau) qui ne sont pas déjà disciples.
+        \App\Models\User::with('salle:id,nom')->whereIn('role', ['maitre', 'ligue'])->where('status', 'active')
+            ->where(fn ($q) => $q->where('ligue_id', $selection->ligue_id)->orWhereHas('salle', fn ($s) => $s->where('ligue_id', $selection->ligue_id)))
+            ->whereHas('grade', fn ($q) => $q->where('type_grade', 'DAN'))
+            ->get(['id', 'name', 'phone', 'grade_id', 'salle_id', 'date_naissance', 'matricule', 'disciple_id'])
+            ->each(function ($u) use ($add, $same, $people) {
+                if ($u->disciple_id && $people->has('d:' . $u->disciple_id)) {
+                    return;
+                }
+                [$prenom, $nom] = self::splitFullName((string) $u->name);
+                $birth = $u->date_naissance ? \Illuminate\Support\Carbon::parse($u->date_naissance) : null;
+                if ($same($prenom, $nom, $birth?->year)) {
+                    return;
+                }
+                $add('u:' . $u->id, 'ceinture_noire', [
+                    'prenom' => $prenom, 'nom' => $nom, 'date_naissance' => $birth?->toDateString(),
+                    'salle_id' => $u->salle && ! $u->salle->isSansSalle() ? $u->salle_id : null, 'salle' => $u->salle?->nom,
+                    'grade_id' => $u->grade_id, 'numero_licence' => $u->matricule, 'telephone' => $u->phone,
+                ]);
+            });
+
+        // Combattants des compétitions de la ligue sans fiche disciple : la plus récente inscription.
+        foreach ($inscriptions->whereNull('disciple_id') as $a) {
+            $year = $a->date_naissance?->year ?? ($a->age && $a->competition ? $a->competition->referenceYear() - $a->age : null);
+            if ($same((string) $a->prenom, (string) $a->nom, $year)) {
+                continue;
+            }
+            $add('a:' . $a->id, 'athlete', [
+                'prenom' => (string) $a->prenom, 'nom' => (string) $a->nom, 'sexe' => $a->sexe,
+                // Seule l'année est parfois connue (âge déclaré) : né « vers » le 1er janvier.
+                'date_naissance' => $a->date_naissance?->toDateString() ?? ($year ? "{$year}-01-01" : null),
+                'salle' => $a->club, 'club' => $a->club,
+            ] + $lastOf($a));
+        }
+
+        return $people;
+    }
+
+    /**
      * « Ousmane DJIRÉ » → [Ousmane, DJIRÉ] ; « Mohamed Lamine DOUMBIA » → [Mohamed Lamine, DOUMBIA] :
      * les derniers mots en majuscules forment le nom, sinon le dernier mot.
      */
@@ -628,6 +771,7 @@ class SelectionNationaleController extends Controller
     {
         $data = $request->validate([
             'disciple_id' => ['nullable', 'integer'],
+            'personne' => ['nullable', 'string', 'max:20'],
             'epreuve' => ['required', Rule::in(SelectionAthlete::EPREUVES)],
             'forme_type' => ['nullable', 'required_if:epreuve,forme', Rule::in(SelectionAthlete::FORME_TYPES)],
             'equipe' => ['nullable', 'string', 'max:60'],
@@ -647,6 +791,23 @@ class SelectionNationaleController extends Controller
             'statut' => ['required', Rule::in(['titulaire', 'remplacant'])],
             'observations' => ['nullable', 'string', 'max:255'],
         ]);
+
+        // Personne choisie (disciple, ceinture noire, combattant déjà inscrit) : vérifiée ici,
+        // ses infos complètent les champs laissés vides.
+        $key = $data['personne'] ?? null;
+        unset($data['personne']);
+        if ($key) {
+            $person = $this->athleteCandidates($selection)->get($key);
+            if (! $person) {
+                throw ValidationException::withMessages(['personne' => __('messages.selections.person_invalid')]);
+            }
+            if ($person['disciple_id']) {
+                $data['disciple_id'] = $person['disciple_id'];
+            }
+            foreach (['salle_id', 'grade_id', 'numero_licence', 'telephone', 'date_naissance', 'club'] as $field) {
+                $data[$field] ??= $person[$field];
+            }
+        }
 
         // Disciple choisi : il doit être de la ligue ; ses infos complètent les champs vides.
         if (! empty($data['disciple_id'])) {

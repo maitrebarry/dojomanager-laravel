@@ -160,6 +160,54 @@ class SelectionNationaleTest extends TestCase
         $this->assertSame('inscrite', $selection->fresh()->statut);
     }
 
+    public function test_manual_add_reuses_black_belts_and_competition_athletes(): void
+    {
+        $dan = \App\Models\Grade::create(['nom_grade' => '2e DAN', 'ceinture' => 'Noire', 'niveau' => 12, 'type_grade' => 'DAN', 'federation_id' => $this->ligue->federation_id]);
+        $salle = Salle::first();
+        $cn = \App\Models\CeintureNoireManuelle::create(['prenom' => 'Seydou', 'nom' => 'COULIBALY', 'sexe' => 'M', 'date_naissance' => '1998-05-04',
+            'telephone' => '70000001', 'nmle' => 'SEG-CN-1', 'grade_id' => $dan->id, 'ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'salle_id' => $salle->id, 'date_obtention_grade' => '2020-06-01']);
+        // Même personne qu'un disciple : proposée une seule fois (comme disciple).
+        \App\Models\CeintureNoireManuelle::create(['prenom' => 'Awa', 'nom' => 'Ballo', 'sexe' => 'F', 'date_naissance' => '2004-03-02', 'ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'grade_id' => $dan->id, 'date_obtention_grade' => '2022-06-01']);
+        $maitre = User::factory()->create(['name' => 'Ousmane DJIRÉ', 'role' => 'maitre', 'salle_id' => $salle->id, 'ligue_id' => $this->ligue->id,
+            'grade_id' => $dan->id, 'phone' => '76000002', 'matricule' => 'SEG-M-1', 'status' => 'active', 'is_active' => true]);
+        $selection = SelectionNationale::create(['ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'titre' => 'National']);
+
+        $response = $this->actingAs($this->ligueUser)->get(route('admin.selections.show', $selection))->assertOk();
+        $candidates = collect($response->viewData('candidates'))->keyBy('key');
+        $this->assertTrue($candidates->has('d:' . $this->awa->id));
+        $this->assertTrue($candidates->has('c:' . $cn->id));
+        $this->assertTrue($candidates->has('u:' . $maitre->id));
+        $this->assertSame(1, $candidates->filter(fn ($c) => $c['prenom'] === 'Awa' || $c['nom'] === 'Ballo')->count());
+        $moussa = $candidates->first(fn ($c) => $c['nom'] === 'KONE');
+        $this->assertSame('athlete', $moussa['kind']);
+        $this->assertEquals(66.4, $moussa['poids']);
+        $this->assertStringContainsString('Open de Ségou', $moussa['last']);
+        $this->assertSame('2004-01-01', $candidates->first(fn ($c) => $c['nom'] === 'SANOGO')['date_naissance']); // âge déclaré 22 en 2026
+        $base = ['epreuve' => 'combat', 'statut' => 'titulaire', 'sexe' => 'M', 'poids' => 74, 'groupe' => 'Seniors', 'categorie' => '-74 kg'];
+        // Ceinture noire : grade, licence, téléphone, naissance et club repris.
+        $this->post(route('admin.selections.athletes.store', $selection), $base + ['personne' => 'c:' . $cn->id, 'prenom' => 'Seydou', 'nom' => 'COULIBALY'])->assertSessionHas('success');
+        $a = $selection->athletes()->where('nom', 'COULIBALY')->first();
+        $this->assertSame([$dan->id, 'SEG-CN-1', '70000001', '1998-05-04', $salle->id, 'Dojo A'],
+            [$a->grade_id, $a->numero_licence, $a->telephone, $a->date_naissance->toDateString(), $a->salle_id, $a->club]);
+        // Compte maître ceinture noire.
+        $this->post(route('admin.selections.athletes.store', $selection), $base + ['personne' => 'u:' . $maitre->id, 'prenom' => 'Ousmane', 'nom' => 'DJIRÉ'])->assertSessionHas('success');
+        $this->assertSame('SEG-M-1', $selection->athletes()->where('nom', 'DJIRÉ')->value('numero_licence'));
+        // Combattant d'une compétition de la ligue, sans fiche disciple.
+        $this->post(route('admin.selections.athletes.store', $selection), $base + ['personne' => $moussa['key'], 'prenom' => 'Moussa', 'nom' => 'KONE'])->assertSessionHas('success');
+        // Une clé inventée est refusée.
+        $this->post(route('admin.selections.athletes.store', $selection), $base + ['personne' => 'c:999999', 'prenom' => 'X', 'nom' => 'Y'])->assertSessionHasErrors('personne');
+        $this->assertSame(3, $selection->athletes()->count());
+
+        // Déjà dans la liste, saisi à la main sans rien : complété à l'ouverture, sans écraser.
+        $nu = $selection->athletes()->create(['epreuve' => 'combat', 'prenom' => 'seydou', 'nom' => 'Coulibaly', 'sexe' => 'M', 'statut' => 'titulaire', 'telephone' => '99999999', 'source' => 'manuel']);
+        $ibra = $selection->athletes()->create(['epreuve' => 'combat', 'prenom' => 'Ibrahim', 'nom' => 'SANOGO', 'statut' => 'titulaire', 'source' => 'manuel']);
+        $this->get(route('admin.selections.show', $selection))->assertOk()->assertViewHas('completed', 2);
+        $nu->refresh();
+        $this->assertSame([$dan->id, 'SEG-CN-1', '99999999', '1998-05-04', 'Dojo A'], [$nu->grade_id, $nu->numero_licence, $nu->telephone, $nu->date_naissance->toDateString(), $nu->club]);
+        $this->assertEquals(67.1, $ibra->fresh()->poids);
+        $this->get(route('admin.selections.show', $selection))->assertViewHas('completed', 0);
+    }
+
     public function test_competition_over_two_days(): void
     {
         $this->actingAs($this->fedUser)->put(route('admin.competitions.update', $this->national), ['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21'])

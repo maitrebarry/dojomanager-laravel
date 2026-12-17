@@ -34,6 +34,9 @@
     $formsLabel = $forms['label'];
     $nbForme = $all->where('epreuve', 'forme')->count();
 @endphp
+@if($completed)
+<div class="alert alert-info alert-dismissible fade show small py-2"><i class="fas fa-wand-magic-sparkles me-1"></i>{{ trans_choice($L . 'completed_auto', $completed, ['count' => $completed]) }}<button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ __('messages.cancel') }}"></button></div>
+@endif
 
 {{-- Statut et actions d'envoi --}}
 <div class="card border-0 shadow-sm mb-3">
@@ -314,6 +317,7 @@
             @csrf
             <input type="hidden" name="_method" value="POST" id="athleteMethod">
             <input type="hidden" name="disciple_id" id="fDisciple">
+            <input type="hidden" name="personne" id="fPersonne">
             <input type="hidden" name="_action_url" value="">
             <input type="hidden" name="_form" value="athlete">
             <div class="modal-header">
@@ -494,11 +498,11 @@
 
 @if($canEdit)
 @php
-    $pickerDisciples = $disciples->map(fn ($d) => [
-        'id' => $d->id, 'prenom' => $d->prenom, 'nom' => $d->nom, 'sexe' => in_array($d->sexe, ['M', 'F'], true) ? $d->sexe : '',
-        'date_naissance' => $d->date_naissance?->toDateString(), 'salle_id' => $d->salle_id, 'salle' => $d->salle?->nom,
-        'grade_id' => $d->grade_id, 'numero_licence' => $d->nmle, 'telephone' => $d->telephone,
-    ])->values();
+    $pickerKinds = [
+        'disciple' => [__($L . 'kind_disciple'), 'bg-secondary'],
+        'ceinture_noire' => [__($L . 'kind_ceinture_noire'), 'bg-dark'],
+        'athlete' => [__($L . 'kind_athlete'), 'bg-info text-dark'],
+    ];
     $oldInput = \Illuminate\Support\Arr::except(old(), ['_token', '_method', '_action_url', '_form']);
 @endphp
 <script>
@@ -506,7 +510,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var T = { add: @json(__($L . 'add_athlete')), edit: @json(__($L . 'edit_athlete')) };
     var PRESETS = @json($presets);
     var YEAR = {{ $year }};
-    var DISCIPLES = {!! json_encode($pickerDisciples, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+    var CANDIDATES = {!! json_encode($candidates, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+    var PICK_KIND = {!! json_encode($pickerKinds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 
     var modalEl = document.getElementById('athleteModal'), modal = new bootstrap.Modal(modalEl);
     var form = document.getElementById('athleteForm'), method = document.getElementById('athleteMethod');
@@ -523,6 +528,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!form.elements.forme_type.value) form.elements.forme_type.value = 'individuel';
         toggleEpreuve();
         document.getElementById('fDisciple').value = data.disciple_id || '';
+        document.getElementById('fPersonne').value = data.personne || '';
         // Catégorie déjà saisie (modification) : gardée telle quelle ; sinon proposée.
         form.elements.groupe.dataset.manual = data.groupe ? '1' : '';
         form.elements.categorie.dataset.manual = data.categorie ? '1' : '';
@@ -560,19 +566,30 @@ document.addEventListener('DOMContentLoaded', function () {
         b.addEventListener('click', function () { open(JSON.parse(b.dataset.athlete), b.dataset.url); });
     });
 
-    // ---- Choix d'un disciple de la ligue : ses infos remplissent le formulaire ----
+    // ---- Personne déjà enregistrée (disciple, ceinture noire, combattant d'une compétition de
+    // la ligue) : ses infos, dont son dernier poids de compétition, remplissent le formulaire ----
     var norm = function (s) { return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    CANDIDATES.forEach(function (c) { c._q = norm(c.prenom + ' ' + c.nom + ' ' + c.nom + ' ' + c.prenom + ' ' + (c.numero_licence || '') + ' ' + (c.salle || '')); });
     search.addEventListener('input', function () {
         var q = norm(search.value.trim());
         list.innerHTML = '';
         if (q.length < 2) { list.classList.add('d-none'); return; }
-        DISCIPLES.filter(function (d) { return norm(d.prenom + ' ' + d.nom + ' ' + d.nom + ' ' + d.prenom + ' ' + (d.numero_licence || '')).indexOf(q) !== -1; })
-            .slice(0, 30).forEach(function (d) {
+        CANDIDATES.filter(function (c) { return c._q.indexOf(q) !== -1; })
+            .slice(0, 40).forEach(function (c) {
                 var b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action py-1 small';
-                b.textContent = d.prenom + ' ' + d.nom.toUpperCase() + (d.salle ? ' — ' + d.salle : '') + (d.date_naissance ? ' (' + d.date_naissance.slice(0, 4) + ')' : '');
+                var label = c.prenom + ' ' + c.nom.toUpperCase() + (c.salle ? ' — ' + c.salle : '') + (c.date_naissance ? ' (' + c.date_naissance.slice(0, 4) + ')' : '');
+                var k = PICK_KIND[c.kind] || ['', 'bg-light'];
+                var badge = document.createElement('span'); badge.className = 'badge me-1 ' + k[1]; badge.textContent = k[0];
+                b.appendChild(badge); b.appendChild(document.createTextNode(label));
+                if (c.last) { var m = document.createElement('div'); m.className = 'text-muted'; m.style.fontSize = '11px'; m.textContent = c.last; b.appendChild(m); }
                 b.addEventListener('click', function () {
-                    fill(Object.assign({}, d, { disciple_id: d.id, statut: form.elements.statut.value, epreuve: form.elements.epreuve.value, forme_type: form.elements.forme_type.value, equipe: form.elements.equipe.value }));
-                    search.value = b.textContent; list.classList.add('d-none');
+                    fill(Object.assign({}, c, {
+                        personne: c.key, groupe: '', categorie: '',
+                        statut: form.elements.statut.value, epreuve: form.elements.epreuve.value,
+                        forme_type: form.elements.forme_type.value, equipe: form.elements.equipe.value,
+                    }));
+                    suggest();
+                    search.value = label; list.classList.add('d-none');
                     (isForme() ? form.elements.equipe : form.elements.poids).focus();
                 });
                 list.appendChild(b);

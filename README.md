@@ -539,8 +539,12 @@ accompagne :
    catégorie et fiche du disciple (licence, grade, salle) sont repris.
 3. **Ajout manuel** : toutes les infos d'une compétition (identité, naissance, poids,
    catégorie d'âge et de poids, salle ou club, grade, n° de licence, téléphone, statut). On
-   peut partir d'un disciple de la ligue. La catégorie est proposée d'après la date de
-   naissance, le sexe et le poids. Une même personne n'est jamais ajoutée deux fois.
+   peut partir d'une personne déjà enregistrée : disciple de la ligue, ceinture noire (saisie
+   à la main ou compte maître) ou combattant des compétitions de la ligue. Ses infos et son
+   dernier poids de compétition sont repris. La catégorie est proposée d'après la date de
+   naissance, le sexe et le poids. Une même personne n'est jamais ajoutée deux fois. À
+   l'ouverture de la sélection, les cases vides des athlètes déjà retenus sont complétées
+   d'après leur fiche, sans rien remplacer de ce qui est saisi.
 4. **Délégation** : chef de délégation, coachs, arbitres, médecin, officiels, chacun avec
    grade, licence et téléphone. Un membre se choisit parmi le bureau de la ligue, les
    maîtres des salles ou les disciples (sa qualité est reprise : « Maître — Nieleni »,
