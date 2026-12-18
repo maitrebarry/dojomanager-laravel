@@ -33,6 +33,9 @@
                 </ul>
             </div>
         @endif
+        @if($licences)
+            <button type="button" class="btn btn-success shadow-sm" data-bs-toggle="modal" data-bs-target="#payModal"><i class="fas fa-hand-holding-dollar me-1"></i> {{ __('messages.licences_regionales.pay_selected') }}@if($licences['unpaid']) <span class="badge bg-light text-success ms-1">{{ $licences['unpaid'] }}</span>@endif</button>
+        @endif
     </div>
 @endsection
 
@@ -50,6 +53,13 @@
 @endphp
 @if($completed)
 <div class="alert alert-info alert-dismissible fade show small py-2"><i class="fas fa-wand-magic-sparkles me-1"></i>{{ trans_choice($L . 'completed_auto', $completed, ['count' => $completed]) }}<button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ __('messages.cancel') }}"></button></div>
+@endif
+
+@if(session('licenceReceipt'))
+    <div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
+        <i class="fas fa-receipt"></i> {{ __('messages.licences_regionales.receipt_ready') }}
+        <a href="{{ session('licenceReceipt') }}" target="_blank" class="btn btn-sm btn-success ms-auto"><i class="fas fa-file-pdf me-1"></i> {{ __('messages.licences_regionales.open_receipt') }}</a>
+    </div>
 @endif
 
 {{-- Statut et actions d'envoi --}}
@@ -849,6 +859,89 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endif
+{{-- Paiement groupé des licences régionales : un seul reçu --}}
+@if($licences)
+<div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form method="POST" action="{{ route('admin.licences-regionales.pay') }}" class="modal-content" id="selPayForm">
+            @csrf
+            <input type="hidden" name="selection" value="{{ $selection->id }}">
+            <input type="hidden" name="annee" value="{{ $licences['annee'] }}">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-hand-holding-dollar me-1 text-success"></i> {{ __($L . 'pay_title', ['annee' => $licences['annee']]) }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('messages.cancel') }}"></button>
+            </div>
+            <div class="modal-body">
+                @unless($licences['tarif'])
+                    <div class="alert alert-danger small">{{ __('messages.licences_regionales.tarif_missing') }} <a href="{{ route('admin.licences-regionales.index') }}">{{ __('messages.licences_regionales.menu') }}</a></div>
+                @endunless
+                @if($cards && $cards['athletes_without']->isNotEmpty())
+                    <div class="alert alert-warning small">{{ trans_choice($L . 'pay_without', $cards['athletes_without']->count(), ['count' => $cards['athletes_without']->count()]) }}</div>
+                @endif
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="small text-muted">{{ __($L . 'pay_check') }}</span>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary js-pay-pick" data-group="all">{{ __($L . 'cards_all') }}</button>
+                        <button type="button" class="btn btn-outline-secondary js-pay-pick" data-group="athlete">{{ __($L . 'cards_athletes') }}</button>
+                        <button type="button" class="btn btn-outline-secondary js-pay-pick" data-group="delegation">{{ __($L . 'cards_delegation') }}</button>
+                        <button type="button" class="btn btn-outline-secondary js-pay-pick" data-group="">{{ __($L . 'uncheck_all') }}</button>
+                    </div>
+                </div>
+                <div class="list-group mb-3">
+                    @forelse($licences['people'] as $p)
+                        <label class="list-group-item d-flex align-items-center gap-2 py-1">
+                            @if($p['reference'])<i class="fas fa-circle-check text-success"></i>
+                            @else<input type="checkbox" name="ids[]" value="{{ $p['id'] }}" class="form-check-input m-0 js-sel-pay" data-group="{{ $p['group'] }}" checked>@endif
+                            <span class="flex-grow-1"><span class="fw-semibold">{{ $p['name'] }}</span> <small class="text-muted">{{ $p['nmle'] ? '· ' . $p['nmle'] : '' }} {{ $p['salle'] ? '· ' . $p['salle'] : '' }}</small>
+                                @if($p['group'] === 'delegation')<span class="badge bg-primary-subtle text-primary-emphasis">{{ __($L . 'stats_delegation') }}</span>@endif</span>
+                            @if($p['reference'])<a href="{{ route('admin.licences-regionales.receipt', $p['reference']) }}" target="_blank" class="badge text-bg-success text-decoration-none">{{ __('messages.licences_regionales.status_paid_one') }} · {{ $p['reference'] }}</a>
+                            @else<span class="badge text-bg-secondary">{{ __('messages.licences_regionales.status_unpaid_one') }}</span>@endif
+                        </label>
+                    @empty
+                        <div class="list-group-item text-muted small">{{ __($L . 'pay_nobody') }}</div>
+                    @endforelse
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label small mb-1">{{ __('messages.cotisations.mode') }}</label>
+                        <select name="mode_paiement" class="form-select form-select-sm">@foreach(\App\Http\Controllers\Admin\LicenceRegionaleController::MODES as $mode)<option value="{{ $mode }}">{{ __('messages.licences_regionales.mode_' . $mode) }}</option>@endforeach</select></div>
+                    <div class="col-md-4"><label class="form-label small mb-1">Date</label><input type="date" name="date_paiement" value="{{ now()->toDateString() }}" class="form-control form-control-sm" required></div>
+                    <div class="col-md-4"><label class="form-label small mb-1">{{ __('messages.cotisations.reference') }}</label><input type="text" name="reference_paiement" maxlength="100" class="form-control form-control-sm" placeholder="{{ __('messages.pratiquants.optional') }}"></div>
+                </div>
+                <div class="form-text mt-2">{{ __($L . 'pay_help') }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ __('messages.cancel') }}</button>
+                <button type="submit" class="btn btn-success" id="selPayButton" disabled>{{ __('messages.licences_regionales.pay_button') }} <span id="selPayCount">0</span> × {{ number_format($licences['tarif'], 0, ',', ' ') }} = <strong id="selPayTotal">0</strong> FCFA</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var tarif = {{ $licences['tarif'] }}, form = document.getElementById('selPayForm');
+    var checks = Array.from(form.querySelectorAll('.js-sel-pay')), fmt = new Intl.NumberFormat('fr-FR');
+    function count() { return checks.filter(function (c) { return c.checked; }).length; }
+    function refresh() {
+        document.getElementById('selPayCount').textContent = count();
+        document.getElementById('selPayTotal').textContent = fmt.format(count() * tarif);
+        document.getElementById('selPayButton').disabled = !count() || !tarif;
+    }
+    checks.forEach(function (c) { c.addEventListener('change', refresh); });
+    form.querySelectorAll('.js-pay-pick').forEach(function (b) {
+        b.addEventListener('click', function () {
+            checks.forEach(function (c) { c.checked = b.dataset.group === 'all' || c.dataset.group === b.dataset.group; });
+            refresh();
+        });
+    });
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        dojoConfirmAction(form, @js(__('messages.licences_regionales.pay_confirm')).replace(':count', count()).replace(':total', fmt.format(count() * tarif)));
+    });
+    refresh();
+});
+</script>
+@endif
+
 <script>
 // Filtre des fiches : tout le monde, les incomplètes, ou un manque précis (photo, naissance…).
 document.addEventListener('DOMContentLoaded', function () {

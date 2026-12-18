@@ -9,6 +9,7 @@ use App\Models\LicencePaiement;
 use App\Models\LicenceTarif;
 use App\Models\Ligue;
 use App\Models\Salle;
+use App\Models\SelectionNationale;
 use App\Models\Signature;
 use App\Support\DiscipleDuplicates;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -176,9 +177,15 @@ class LicenceRegionaleController extends Controller
         }
         $count = LicencePaiement::where('reference', $reference)->count();
 
-        return redirect()->route('admin.licences-regionales.index', array_filter([
-            'ligue' => $request->input('ligue'), 'annee' => $annee, 'salle' => $request->input('salle'),
-        ]))->with('success', __('messages.licences_regionales.paid', [
+        // Encaissé depuis une sélection nationale de la ligue : retour à cette sélection.
+        $selection = $request->integer('selection')
+            ? SelectionNationale::where('ligue_id', $ligue->id)->find($request->integer('selection')) : null;
+        $back = $selection ? redirect()->route('admin.selections.show', $selection)
+            : redirect()->route('admin.licences-regionales.index', array_filter([
+                'ligue' => $request->input('ligue'), 'annee' => $annee, 'salle' => $request->input('salle'),
+            ]));
+
+        return $back->with('success', __('messages.licences_regionales.paid', [
             'count' => $count, 'total' => number_format($count * $montant, 0, ',', ' '), 'reference' => $reference,
         ]))->with('licenceReceipt', route('admin.licences-regionales.receipt', $reference));
     }

@@ -282,6 +282,46 @@ class SelectionNationaleTest extends TestCase
             'photo_file' => \Illuminate\Http\UploadedFile::fake()->create('cv.pdf', 10, 'application/pdf')])->assertSessionHasErrors('photo_file');
     }
 
+    public function test_group_payment_of_licences_from_the_selection(): void
+    {
+        $annee = now()->year;
+        $salle = Salle::first();
+        $new = fn ($prenom, $n) => Disciple::create(['prenom' => $prenom, 'nom' => 'DIARRA', 'sexe' => 'F', 'date_inscription' => now()->toDateString(), 'salle_id' => $salle->id, 'nmle' => $n]);
+        $koro = $new('Koro', 'SEG-0002');
+        $horsSelection = $new('Nana', 'SEG-0003');
+        $selection = SelectionNationale::create(['ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'titre' => 'National', 'statut' => 'envoyee']);
+        // Awa en combat et en poomsae : une seule licence.
+        foreach (['combat', 'forme'] as $epreuve) {
+            $selection->athletes()->create(['epreuve' => $epreuve, 'forme_type' => $epreuve === 'forme' ? 'individuel' : null, 'disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'source' => 'manuel']);
+        }
+        $selection->delegues()->create(['fonction' => 'coach', 'disciple_id' => $koro->id, 'origine' => 'disciple', 'prenom' => 'Koro', 'nom' => 'DIARRA']);
+        $show = route('admin.selections.show', $selection);
+
+        // Sans le droit d'encaisser : pas de bouton.
+        $this->actingAs($this->ligueUser)->get($show)->assertOk()->assertDontSee('id="payModal"', false);
+        $this->ligueUser->grantPermissions(['COMPETITION_MANAGE', 'COTISATION_MANAGE']);
+        $this->actingAs($this->ligueUser->fresh());
+        $this->assertSame(0.0, $this->get($show)->assertSee('id="payModal"', false)->viewData('licences')['tarif']);
+
+        \App\Models\LicenceTarif::create(['ligue_id' => $this->ligue->id, 'annee' => $annee, 'montant' => 2000]);
+        $licences = $this->get($show)->viewData('licences');
+        $this->assertSame(2, $licences['unpaid']);
+        $this->assertSame(['athlete', 'delegation'], $licences['people']->pluck('group')->all());
+        $this->assertNotContains($horsSelection->id, $licences['people']->pluck('id')->all());
+
+        $pay = ['selection' => $selection->id, 'annee' => $annee, 'ids' => $licences['people']->pluck('id')->all(), 'mode_paiement' => 'ESPECES', 'date_paiement' => now()->toDateString()];
+        $this->post(route('admin.licences-regionales.pay'), $pay)->assertRedirect($show)->assertSessionHas('licenceReceipt');
+        $paiements = \App\Models\LicencePaiement::all();
+        $this->assertCount(2, $paiements);
+        $this->assertCount(1, $paiements->pluck('reference')->unique());
+        $this->assertEquals(4000, $paiements->sum('montant'));
+        $this->get($show)->assertSee($paiements[0]->reference)->assertSee(__('messages.licences_regionales.open_receipt'));
+        $this->assertSame(0, $this->get($show)->viewData('licences')['unpaid']);
+        // Un second envoi n'encaisse rien deux fois.
+        $this->post(route('admin.licences-regionales.pay'), $pay)->assertSessionHas('error');
+        $this->assertSame(2, \App\Models\LicencePaiement::count());
+    }
+
     public function test_competition_over_two_days(): void
     {
         $this->actingAs($this->fedUser)->put(route('admin.competitions.update', $this->national), ['nom' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21'])

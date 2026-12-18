@@ -8,6 +8,8 @@ use App\Models\Competition;
 use App\Models\CompetitionAthlete;
 use App\Models\Disciple;
 use App\Models\Grade;
+use App\Models\LicencePaiement;
+use App\Models\LicenceTarif;
 use App\Models\Ligue;
 use App\Models\Salle;
 use App\Models\SelectionAthlete;
@@ -116,6 +118,7 @@ class SelectionNationaleController extends Controller
             'candidates' => $candidates->values(),
             'completed' => $completed,
             'cards' => $this->isLigueOf($selection, $user) ? $this->cardLinks($selection) : null,
+            'licences' => $this->licencePayments($selection, $user),
             'people' => $this->canEdit($selection, $user) ? $this->delegationCandidates($selection)->values() : collect(),
             'presets' => $profile['presets'] ?? [],
             'nationales' => $this->nationalCompetitions($selection->federation_id, $user),
@@ -630,6 +633,40 @@ class SelectionNationaleController extends Controller
             'count' => $athletes->filter->hasFiche()->count() + $delegues->filter(fn ($d) => $d->disciple_id || $d->user_id)->count(),
             'athletes_without' => $athletes->reject->hasFiche()->values(),
             'delegues_without' => $delegues->reject(fn ($d) => $d->disciple_id || $d->user_id)->values(),
+        ];
+    }
+
+    /**
+     * Paiement groupé des licences régionales de l'année depuis la sélection (même encaissement
+     * et même reçu que « Licences régionales ») : disciples retenus et de la délégation, une
+     * seule fois chacun. Les comptes et les ceintures noires saisies à la main n'ont pas de
+     * licence à payer. Null pour qui n'encaisse pas.
+     */
+    private function licencePayments(SelectionNationale $selection, $user): ?array
+    {
+        if (! $this->isLigueOf($selection, $user) || $user->isReadOnly() || ! $user->hasPermission('COTISATION_MANAGE')) {
+            return null;
+        }
+        $annee = now()->year;
+        $athletes = $selection->athletes()->whereNotNull('disciple_id')->pluck('disciple_id')->flip();
+        $delegues = $selection->delegues()->whereNotNull('disciple_id')->pluck('disciple_id')->flip();
+        $people = Disciple::visibleTo($user)->whereNull('archived_at')
+            ->whereIn('id', $athletes->keys()->merge($delegues->keys())->unique())
+            ->whereHas('salle', fn ($q) => $q->where('ligue_id', $selection->ligue_id))
+            ->with('salle:id,nom')->orderBy('nom')->orderBy('prenom')
+            ->get(['id', 'prenom', 'nom', 'nmle', 'salle_id']);
+        $paid = LicencePaiement::where('ligue_id', $selection->ligue_id)->where('annee', $annee)
+            ->whereIn('disciple_id', $people->pluck('id'))->get(['disciple_id', 'reference'])->keyBy('disciple_id');
+
+        return [
+            'annee' => $annee,
+            'tarif' => (float) LicenceTarif::montantFor($selection->ligue_id, $annee),
+            'people' => $people->map(fn ($d) => [
+                'id' => $d->id, 'name' => $d->prenom . ' ' . mb_strtoupper($d->nom), 'nmle' => $d->nmle, 'salle' => $d->salle?->nom,
+                'group' => $athletes->has($d->id) ? 'athlete' : 'delegation',
+                'reference' => $paid->get($d->id)?->reference,
+            ]),
+            'unpaid' => $people->count() - $paid->count(),
         ];
     }
 

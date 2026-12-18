@@ -550,6 +550,9 @@ accompagne :
    seules les licences payées de l'année s'impriment). Un sélectionné sans fiche est signalé ;
    « Créer leurs fiches » lui crée une fiche disciple (salle de son club, sinon « SANS SALLE »,
    matricule de la ligue) et relie ses inscriptions aux compétitions.
+   **Paiement groupé** : « Payer les licences » encaisse, sur un seul reçu et au tarif de
+   l'année, les licences régionales des sélectionnés et de la délégation ayant une fiche
+   disciple et pas encore payées (droit `COTISATION_MANAGE`).
    **Fiches à compléter** : chaque sélectionné et membre de la délégation montre sa photo et,
    en rouge, ce qui lui manque (photo, naissance, sexe, grade, licence, téléphone, club, poids,
    fiche). Un compteur « fiches complètes » et des filtres (incomplètes, sans photo…) aident à
