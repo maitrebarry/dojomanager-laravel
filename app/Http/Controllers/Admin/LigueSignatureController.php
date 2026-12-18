@@ -15,14 +15,17 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * Signatures de la licence régionale : signature du président et cachet de la ligue
- * (images téléversées), signature du directeur technique (téléversée ou dessinée à l'écran).
+ * Signatures de la licence régionale : signatures du président et du directeur technique
+ * (téléversées ou dessinées à l'écran), cachet de la ligue (image téléversée).
  * Elles sont apposées sur les cartes ; la signature du DTN l'est sur chaque grade obtenu.
  */
 class LigueSignatureController extends Controller
 {
-    /** Type → colonne de la ligue ; seul le DTN peut aussi signer à l'écran. */
+    /** Type → colonne de la ligue. */
     public const TYPES = ['president' => 'signature_president', 'cachet' => 'cachet', 'dtn' => 'signature_dtn'];
+
+    /** Signatures qui peuvent aussi être dessinées à l'écran (le cachet est toujours une image). */
+    public const DRAWABLE = ['president', 'dtn'];
 
     public function __construct()
     {
@@ -44,6 +47,7 @@ class LigueSignatureController extends Controller
             'president' => $bureau['PRESIDENT_LIGUE'] ?? null,
             'dtn' => $bureau['DTN_LIGUE'] ?? null,
             'canEdit' => !$request->user()->isReadOnly(),
+            'canSignPresident' => $ligue && $this->isPresidentOf($request->user(), $ligue),
             'page_title' => __('messages.licence_signatures.title'),
         ]);
     }
@@ -57,11 +61,12 @@ class LigueSignatureController extends Controller
             'image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'drawing' => ['nullable', 'string', 'max:2000000'],
         ]);
+        $this->guardPresident($request, $ligue, $data['type']);
 
         if ($request->hasFile('image')) {
             $path = $request->file('image')->store('ligues/' . $ligue->id, 'public');
-        } elseif ($data['type'] === 'dtn' && !empty($data['drawing'])) {
-            $path = $this->storeDrawing($data['drawing'], $ligue);
+        } elseif (in_array($data['type'], self::DRAWABLE, true) && !empty($data['drawing'])) {
+            $path = $this->storeDrawing($data['drawing'], $ligue, $data['type']);
         } else {
             throw ValidationException::withMessages(['image' => __('messages.licence_signatures.missing')]);
         }
@@ -82,6 +87,8 @@ class LigueSignatureController extends Controller
         [, $ligue] = $this->ligue($request);
         abort_unless($ligue, 422, __('messages.bureau_ligue.choose_ligue'));
 
+        $this->guardPresident($request, $ligue, $type);
+
         $column = self::TYPES[$type];
         $this->deleteFile($ligue->{$column});
         $ligue->update([$column => null]);
@@ -90,14 +97,27 @@ class LigueSignatureController extends Controller
             ->with('success', __('messages.licence_signatures.removed', ['type' => __('messages.licence_signatures.type_' . $type)]));
     }
 
+    /** La signature du président n'appartient qu'à lui : ni le bureau, ni la fédération, ni l'administrateur. */
+    private function guardPresident(Request $request, Ligue $ligue, string $type): void
+    {
+        abort_if($type === 'president' && !$this->isPresidentOf($request->user(), $ligue), 403, __('messages.licence_signatures.president_only'));
+    }
+
+    private function isPresidentOf(User $user, Ligue $ligue): bool
+    {
+        return strtolower((string) ($user->role->value ?? $user->role)) === 'ligue'
+            && strtoupper((string) $user->fonction) === 'PRESIDENT_LIGUE'
+            && (int) $user->ligue_id === $ligue->id;
+    }
+
     /** Signature dessinée dans le navigateur (data URI PNG) → fichier PNG. */
-    private function storeDrawing(string $dataUri, Ligue $ligue): string
+    private function storeDrawing(string $dataUri, Ligue $ligue, string $type): string
     {
         if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=]+)$#', $dataUri, $m)
             || !($bytes = base64_decode($m[1], true)) || !str_starts_with($bytes, "\x89PNG")) {
             throw ValidationException::withMessages(['drawing' => __('messages.licence_signatures.bad_drawing')]);
         }
-        $path = 'ligues/' . $ligue->id . '/signature-dtn-' . Str::random(10) . '.png';
+        $path = 'ligues/' . $ligue->id . '/signature-' . $type . '-' . Str::random(10) . '.png';
         Storage::disk('public')->put($path, $bytes);
 
         return $path;

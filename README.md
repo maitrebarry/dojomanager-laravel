@@ -384,7 +384,9 @@ salles dérivées.
 La page **Licences régionales → Signatures et cachet** est aussi accessible depuis
 **Bureau de la ligue**. On y enregistre une fois :
 
-- la **signature du président** de la ligue (image téléversée) ;
+- la **signature du président** de la ligue : dessinée à l'écran, ou image téléversée.
+  Seul le compte ayant la fonction « Président de la ligue » peut l'enregistrer, la
+  remplacer ou la supprimer ;
 - le **cachet** de la ligue (image téléversée, de préférence un PNG à fond
   transparent) ;
 - la **signature du directeur technique** : une image téléversée, ou une signature

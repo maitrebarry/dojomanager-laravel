@@ -7,7 +7,7 @@
 @endsection
 
 @section('content')
-{{-- Signatures de la licence régionale : président et cachet (téléversés), DTN (téléversée ou dessinée). --}}
+{{-- Signatures de la licence régionale : président et DTN (téléversées ou dessinées), cachet (téléversé). --}}
 <p class="text-muted small">{{ __('messages.licence_signatures.help') }}</p>
 
 @if($ligues->count() > 1)
@@ -43,13 +43,17 @@
                         </div>
                         <small class="text-muted d-block mb-2">{{ __('messages.licence_signatures.help_' . $type) }}</small>
 
-                        @if($canEdit)
+                        @if($type === 'president' && !$canSignPresident)
+                            <div class="alert alert-light border small mb-0"><i class="fas fa-lock me-1"></i>{{ __('messages.licence_signatures.president_only') }}
+                                @unless($president)<div class="mt-1">{{ __('messages.licence_signatures.president_none') }} <a href="{{ route('admin.bureau-ligue.index') }}">{{ __('messages.bureau_ligue.menu') }}</a></div>@endunless
+                            </div>
+                        @elseif($canEdit)
                             <form method="POST" action="{{ route('admin.licences-regionales.signatures.store') }}" enctype="multipart/form-data" class="vstack gap-2 js-sign-form">
                                 @csrf
                                 <input type="hidden" name="ligue" value="{{ $ligue->id }}">
                                 <input type="hidden" name="type" value="{{ $type }}">
                                 <input type="file" name="image" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm">
-                                @if($type === 'dtn')
+                                @if(in_array($type, \App\Http\Controllers\Admin\LigueSignatureController::DRAWABLE, true))
                                     <div class="text-center small text-muted">{{ __('messages.licence_signatures.or_draw') }}</div>
                                     <input type="hidden" name="drawing">
                                     <canvas class="border rounded bg-white js-sign-pad" width="600" height="220" style="width: 100%; height: 110px; touch-action: none; cursor: crosshair;"></canvas>

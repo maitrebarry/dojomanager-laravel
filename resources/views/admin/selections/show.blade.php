@@ -29,6 +29,7 @@
                     <li><a class="dropdown-item {{ $cards['athletes'] ? '' : 'disabled' }}" href="{{ $cards['athletes'] ?? '#' }}"><i class="fas fa-user-ninja me-2"></i>{{ __($L . 'cards_athletes') }}</a></li>
                     <li><a class="dropdown-item {{ $cards['delegation'] ? '' : 'disabled' }}" href="{{ $cards['delegation'] ?? '#' }}"><i class="fas fa-people-group me-2"></i>{{ __($L . 'cards_delegation') }}</a></li>
                     <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item" href="{{ route('admin.licences-regionales.signatures') }}"><i class="fas fa-signature me-2"></i>{{ __('messages.licence_signatures.menu') }}</a></li>
                     <li><span class="dropdown-item-text small text-muted" style="max-width: 320px; white-space: normal;">{{ __($L . 'cards_help') }}</span></li>
                 </ul>
             </div>

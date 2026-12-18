@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
- * Licence régionale : signature du président et cachet téléversés, signature du DTN
- * téléversée ou dessinée, apposée sur chaque grade jusqu'à celui du disciple.
+ * Licence régionale : cachet téléversé, signatures du président et du DTN téléversées ou
+ * dessinées ; celle du DTN est apposée sur chaque grade jusqu'à celui du disciple.
  */
 class LicenceSignaturesTest extends TestCase
 {
@@ -37,7 +37,7 @@ class LicenceSignaturesTest extends TestCase
         $this->federation = Federation::create(['nom' => 'Fédération test']);
         $this->ligue = Ligue::create(['nom' => 'Ligue test', 'federation_id' => $this->federation->id]);
         $this->salle = Salle::create(['nom' => 'Dojo A', 'ligue_id' => $this->ligue->id, 'active' => true]);
-        $this->ligueUser = User::factory()->create(['role' => 'ligue', 'ligue_id' => $this->ligue->id, 'status' => 'active', 'is_active' => true]);
+        $this->ligueUser = User::factory()->create(['role' => 'ligue', 'ligue_id' => $this->ligue->id, 'fonction' => 'PRESIDENT_LIGUE', 'status' => 'active', 'is_active' => true]);
         $this->ligueUser->grantPermissions(['DISCIPLE_READ', 'COTISATION_MANAGE']);
     }
 
@@ -68,7 +68,16 @@ class LicenceSignaturesTest extends TestCase
             Storage::disk('public')->assertExists($this->ligue->{$column});
         }
 
-        // Seul le DTN signe à l'écran ; un dessin illisible est refusé.
+        // Le président signe aussi à l'écran : l'ancienne image est remplacée, la carte et le PDF s'en servent.
+        $image = $this->ligue->signature_president;
+        $this->save(['type' => 'president', 'drawing' => $this->drawing()])->assertSessionHas('success');
+        $this->ligue->refresh();
+        $this->assertStringContainsString('signature-president-', $this->ligue->signature_president);
+        Storage::disk('public')->assertExists($this->ligue->signature_president);
+        Storage::disk('public')->assertMissing($image);
+        $this->assertStringStartsWith('data:image/', \App\Support\ImageCarte::fromPath($this->ligue->signature_president, \App\Support\ImageCarte::SIGNATURE));
+
+        // Le cachet ne se dessine pas ; un dessin illisible est refusé.
         $this->save(['type' => 'cachet', 'drawing' => $this->drawing()])->assertSessionHasErrors('image');
         $this->save(['type' => 'dtn', 'drawing' => 'data:image/png;base64,AAAA'])->assertSessionHasErrors('drawing');
 
@@ -80,6 +89,34 @@ class LicenceSignaturesTest extends TestCase
             ->assertSessionHas('success');
         $this->assertNull($this->ligue->fresh()->cachet);
         Storage::disk('public')->assertMissing($old);
+    }
+
+    public function test_only_the_ligue_president_handles_his_signature(): void
+    {
+        $this->save(['type' => 'president', 'drawing' => $this->drawing()])->assertSessionHas('success');
+        $signature = $this->ligue->fresh()->signature_president;
+        $autreLigue = Ligue::create(['nom' => 'Autre ligue', 'federation_id' => $this->federation->id]);
+        $user = fn (array $data) => User::factory()->create($data + ['federation_id' => $this->federation->id, 'status' => 'active', 'is_active' => true]);
+        $refused = [
+            $user(['role' => 'ligue', 'ligue_id' => $this->ligue->id, 'fonction' => 'SEGAL_LIGUE']),
+            $user(['role' => 'ligue', 'ligue_id' => $this->ligue->id, 'fonction' => null]),
+            $user(['role' => 'federation']),
+            $user(['role' => 'superadmin']),
+        ];
+        foreach ($refused as $u) {
+            $this->actingAs($u)->post(route('admin.licences-regionales.signatures.store'), ['ligue' => $this->ligue->id, 'type' => 'president', 'drawing' => $this->drawing()])->assertForbidden();
+            $this->actingAs($u)->delete(route('admin.licences-regionales.signatures.destroy', 'president'), ['ligue' => $this->ligue->id])->assertForbidden();
+            $this->actingAs($u)->get(route('admin.licences-regionales.signatures', ['ligue' => $this->ligue->id]))->assertOk()
+                ->assertSee(__('messages.licence_signatures.president_only'))->assertDontSee('name="type" value="president"', false);
+        }
+        $this->assertSame($signature, $this->ligue->fresh()->signature_president);
+
+        // Le président d'une autre ligue ne touche pas à celle-ci ; le secrétaire garde le cachet et le DTN.
+        $this->actingAs($user(['role' => 'ligue', 'ligue_id' => $autreLigue->id, 'fonction' => 'PRESIDENT_LIGUE']))
+            ->post(route('admin.licences-regionales.signatures.store'), ['ligue' => $this->ligue->id, 'type' => 'president', 'drawing' => $this->drawing()]);
+        $this->assertSame($signature, $this->ligue->fresh()->signature_president);
+        $this->actingAs($refused[0])->post(route('admin.licences-regionales.signatures.store'), ['ligue' => $this->ligue->id, 'type' => 'dtn', 'drawing' => $this->drawing()])->assertSessionHas('success');
+        $this->actingAs($this->ligueUser)->get(route('admin.licences-regionales.signatures'))->assertSee('name="type" value="president"', false);
     }
 
     public function test_regional_card_is_signed_up_to_the_disciple_grade(): void
