@@ -119,6 +119,8 @@ class SelectionNationaleController extends Controller
             'completed' => $completed,
             'cards' => $this->isLigueOf($selection, $user) ? $this->cardLinks($selection) : null,
             'licences' => $this->licencePayments($selection, $user),
+            // Ordre de mission : la ligue le remplit (même après l'envoi de la sélection).
+            'mission' => $this->isLigueOf($selection, $user) && ! $user->isReadOnly() ? $selection->ordreMission() : null,
             'people' => $this->canEdit($selection, $user) ? $this->delegationCandidates($selection)->values() : collect(),
             'presets' => $profile['presets'] ?? [],
             'nationales' => $this->nationalCompetitions($selection->federation_id, $user),

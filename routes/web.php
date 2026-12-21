@@ -108,6 +108,8 @@ Route::middleware('auth')->group(function () {
         Route::post('selections/{selection}/inscrire', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'register'])->name('selections.register');
         Route::post('selections/{selection}/fiches', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'createFiches'])->name('selections.fiches');
         Route::get('selections/{selection}/pdf', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'pdf'])->name('selections.pdf');
+        Route::get('selections/{selection}/ordre-mission', [\App\Http\Controllers\Admin\OrdreMissionController::class, 'pdf'])->name('selections.mission');
+        Route::post('selections/{selection}/ordre-mission', [\App\Http\Controllers\Admin\OrdreMissionController::class, 'save'])->name('selections.mission.save');
         Route::get('cartes-salle', [\App\Http\Controllers\Admin\CarteSalleController::class, 'index'])->name('cartes-salle.index');
         Route::post('cartes-salle/tarif', [\App\Http\Controllers\Admin\CarteSalleController::class, 'saveTarif'])->name('cartes-salle.tarif');
         Route::post('cartes-salle/paiement', [\App\Http\Controllers\Admin\CarteSalleController::class, 'pay'])->name('cartes-salle.pay');

@@ -18,6 +18,11 @@
         <div class="btn-group shadow-sm">
             <a href="{{ route('admin.selections.pdf', $selection) }}" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-print me-1"></i> {{ __($L . 'pdf') }}</a>
             <a href="{{ route('admin.selections.pdf', [$selection, 'version' => 'federation']) }}" target="_blank" class="btn btn-outline-secondary" title="{{ __($L . 'pdf_federation_help') }}"><i class="fas fa-file-pdf me-1"></i> {{ __($L . 'pdf_federation') }}</a>
+            @if($mission)
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#missionModal"><i class="fas fa-file-signature me-1"></i> {{ __($L . 'mission') }}</button>
+            @else
+                <a href="{{ route('admin.selections.mission', $selection) }}" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-file-signature me-1"></i> {{ __($L . 'mission') }}</a>
+            @endif
         </div>
         @if($cards)
             <div class="btn-group shadow-sm">
@@ -888,6 +893,45 @@ document.addEventListener('DOMContentLoaded', function () {
 @endif
 {{-- Paiement groupé des licences régionales : un seul reçu --}}
 @if($licences)
+@if($mission)
+{{-- Ordre de mission : pré-rempli d'après la sélection, corrigé puis imprimé avec la liste jointe --}}
+<div class="modal fade" id="missionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form method="POST" action="{{ route('admin.selections.mission.save', $selection) }}" target="_blank" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-file-signature me-1 text-primary"></i> {{ __($L . 'mission') }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('messages.cancel') }}"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">{{ __($L . 'mission_help') }}</p>
+                <div class="row g-2">
+                    <div class="col-md-5"><label class="form-label small mb-1">{{ __($L . 'mission_numero') }}</label><input type="text" name="numero" value="{{ $mission['numero'] }}" maxlength="60" class="form-control form-control-sm" placeholder="Ex. : 001/LRTS-2026"></div>
+                    <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'mission_fait_a') }}</label><input type="text" name="fait_a" value="{{ $mission['fait_a'] }}" maxlength="80" class="form-control form-control-sm"></div>
+                    <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'mission_date') }}</label><input type="date" name="date_signature" value="{{ $mission['date_signature'] }}" class="form-control form-control-sm" required></div>
+                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_objet') }} *</label><input type="text" name="objet" value="{{ $mission['objet'] }}" maxlength="255" class="form-control form-control-sm" required></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">{{ __($L . 'mission_destination') }} *</label><input type="text" name="destination" value="{{ $mission['destination'] }}" maxlength="180" class="form-control form-control-sm" required placeholder="Ex. : Bamako, Palais des Sports Salamatou MAIGA"></div>
+                    <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'mission_depart') }} *</label><input type="date" name="date_depart" value="{{ $mission['date_depart'] }}" class="form-control form-control-sm" required></div>
+                    <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'mission_retour') }} *</label><input type="date" name="date_retour" value="{{ $mission['date_retour'] }}" class="form-control form-control-sm" required></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">{{ __($L . 'mission_chef') }}</label>
+                        <input type="text" name="chef" value="{{ $mission['chef'] }}" maxlength="160" class="form-control form-control-sm" list="missionChefs">
+                        <datalist id="missionChefs">@foreach($selection->delegues as $dl)<option value="{{ $dl->fullName() }}">@endforeach</datalist>
+                    </div>
+                    <div class="col-md-6"><label class="form-label small mb-1">{{ __($L . 'mission_transport') }}</label><input type="text" name="transport" value="{{ $mission['transport'] }}" maxlength="160" class="form-control form-control-sm"></div>
+                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_references') }}</label><textarea name="references" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Ex. : Lettre N°26-1141/MJSCICCC-DNSEP du 18 décembre 2026 ; Soit-transmis N°26-0127/DRJS-S du 18 décembre 2026">{{ $mission['references'] }}</textarea></div>
+                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_prise_en_charge') }}</label><textarea name="prise_en_charge" rows="2" maxlength="500" class="form-control form-control-sm" placeholder="Ex. : Transport aller-retour à la charge de la Ligue ; hébergement et restauration à la charge de la Fédération.">{{ $mission['prise_en_charge'] }}</textarea></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <a href="{{ route('admin.selections.mission', $selection) }}" target="_blank" class="btn btn-light me-auto"><i class="fas fa-eye me-1"></i> {{ __($L . 'mission_last') }}</a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ __('messages.cancel') }}</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-file-pdf me-1"></i> {{ __($L . 'mission_generate') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <form method="POST" action="{{ route('admin.licences-regionales.pay') }}" class="modal-content" id="selPayForm">

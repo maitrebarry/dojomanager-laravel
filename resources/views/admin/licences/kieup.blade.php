@@ -91,9 +91,10 @@
             position: absolute; left: 50%; bottom: 5.5mm; transform: translateX(-50%); z-index: 2;
             max-height: 17mm; max-width: 52mm; object-fit: contain; mix-blend-mode: multiply;
         }
-        /* Cachet de la ligue posé en travers de la signature, le fond blanc du scan s'efface (multiply). */
+        /* Cachet de la ligue posé en travers de la signature, le fond blanc du scan s'efface (multiply).
+           Rond ou rectangulaire : il garde ses proportions dans une boîte de 38 × 22 mm au plus. */
         .president-line img.cachet {
-            position: absolute; right: 2mm; bottom: 3mm; width: 22mm; height: 22mm; object-fit: contain;
+            position: absolute; right: 1mm; bottom: 3mm; width: auto; height: auto; max-width: 38mm; max-height: 22mm; object-fit: contain;
             mix-blend-mode: multiply; opacity: .9; transform: rotate(-10deg); z-index: 1;
         }
         .grade-table .sign-cell { padding: 0 1mm; text-align: center; }

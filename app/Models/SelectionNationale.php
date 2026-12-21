@@ -24,7 +24,7 @@ class SelectionNationale extends Model
 
     protected $fillable = [
         'ligue_id', 'federation_id', 'competition_id', 'titre', 'date_competition', 'date_fin', 'lieu',
-        'observations', 'statut', 'envoyee_at', 'inscrite_at', 'created_by_user_id',
+        'observations', 'ordre_mission', 'statut', 'envoyee_at', 'inscrite_at', 'created_by_user_id',
     ];
 
     protected $casts = [
@@ -32,6 +32,7 @@ class SelectionNationale extends Model
         'date_fin' => 'date',
         'envoyee_at' => 'datetime',
         'inscrite_at' => 'datetime',
+        'ordre_mission' => 'array',
     ];
 
     public function ligue(): BelongsTo
@@ -70,6 +71,33 @@ class SelectionNationale extends Model
     public function datesLabel(): ?string
     {
         return \App\Support\DateRange::label($this->date_competition, $this->date_fin);
+    }
+
+    /**
+     * Ordre de mission de la délégation : ce qui a été saisi, sinon des valeurs proposées
+     * d'après la sélection (objet, lieu, départ la veille, retour le lendemain de la fin…).
+     *
+     * @return array<string, string|null>
+     */
+    public function ordreMission(): array
+    {
+        $debut = $this->date_competition;
+        $fin = $this->date_fin ?? $debut;
+        $chef = $this->delegues->firstWhere('fonction', 'chef');
+
+        return array_merge([
+            'numero' => '',
+            'references' => '',
+            'objet' => 'Participation au ' . ($this->competition?->nom ?? $this->titre),
+            'destination' => (string) $this->lieu,
+            'date_depart' => $debut?->copy()->subDay()->toDateString(),
+            'date_retour' => $fin?->copy()->addDay()->toDateString(),
+            'chef' => $chef?->fullName() ?? '',
+            'transport' => 'Transport en commun',
+            'prise_en_charge' => '',
+            'fait_a' => (string) ($this->ligue?->region ?: ''),
+            'date_signature' => now()->toDateString(),
+        ], array_filter($this->ordre_mission ?? [], fn ($v) => $v !== null));
     }
 
     /** Année de référence de l'âge sportif (année de la compétition − année de naissance). */

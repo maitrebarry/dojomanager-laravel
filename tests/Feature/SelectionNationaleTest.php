@@ -348,4 +348,41 @@ class SelectionNationaleTest extends TestCase
         // Le menu apparaît pour la ligue.
         $this->actingAs($this->ligueUser)->get(route('admin.selections.index'))->assertSee(route('admin.selections.index'), false)->assertSee(__('messages.selections.menu'));
     }
+
+    public function test_mission_order_is_prefilled_saved_and_printed_with_the_list(): void
+    {
+        $selection = \App\Models\SelectionNationale::create([
+            'ligue_id' => $this->ligue->id, 'federation_id' => $this->ligue->federation_id, 'competition_id' => $this->national->id,
+            'titre' => 'Championnat national', 'date_competition' => '2027-03-20', 'date_fin' => '2027-03-21', 'lieu' => 'Bamako', 'statut' => 'brouillon',
+        ]);
+        $selection->athletes()->create(['disciple_id' => $this->awa->id, 'prenom' => 'Awa', 'nom' => 'BALLO', 'sexe' => 'F', 'epreuve' => 'combat', 'statut' => 'titulaire', 'source' => 'manuel']);
+        $selection->delegues()->create(['fonction' => 'chef', 'prenom' => 'Sekou', 'nom' => 'KEITA']);
+
+        // Pré-rempli : objet, destination, départ la veille, retour le lendemain, chef de délégation.
+        $mission = $selection->fresh()->ordreMission();
+        $this->assertSame(['Participation au Championnat national', 'Bamako', '2027-03-19', '2027-03-22', 'Sekou KEITA'],
+            [$mission['objet'], $mission['destination'], $mission['date_depart'], $mission['date_retour'], $mission['chef']]);
+        $this->actingAs($this->ligueUser)->get(route('admin.selections.show', $selection))->assertOk()->assertSee('missionModal', false);
+
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), [
+            'numero' => '001/LRTS-2027', 'objet' => 'Participation au Championnat national', 'destination' => 'Bamako',
+            'date_depart' => '2027-03-19', 'date_retour' => '2027-03-18', 'date_signature' => '2027-03-10',
+        ])->assertSessionHasErrors('date_retour');
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), [
+            'numero' => '001/LRTS-2027', 'objet' => 'Participation au Championnat national', 'destination' => 'Bamako',
+            'date_depart' => '2027-03-19', 'date_retour' => '2027-03-22', 'date_signature' => '2027-03-10', 'chef' => 'Sekou KEITA',
+        ])->assertRedirect(route('admin.selections.mission', $selection));
+        $this->assertSame('001/LRTS-2027', $selection->fresh()->ordreMission()['numero']);
+
+        $this->actingAs($this->ligueUser)->get(route('admin.selections.mission', $selection))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // La fédération ne voit pas l'ordre d'un brouillon ; ensuite elle le lit sans le modifier.
+        $this->actingAs($this->fedUser)->get(route('admin.selections.mission', $selection))->assertForbidden();
+        $selection->update(['statut' => 'envoyee']);
+        $this->actingAs($this->fedUser)->get(route('admin.selections.mission', $selection))->assertOk();
+        $this->actingAs($this->fedUser)->post(route('admin.selections.mission.save', $selection), [
+            'objet' => 'x', 'destination' => 'y', 'date_depart' => '2027-03-19', 'date_retour' => '2027-03-22', 'date_signature' => '2027-03-10',
+        ])->assertForbidden();
+    }
 }

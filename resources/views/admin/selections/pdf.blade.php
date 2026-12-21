@@ -24,7 +24,7 @@
     .signs .label { font-size: 9px; text-transform: uppercase; color: #6b7280; letter-spacing: .4px; }
     .signs .box { height: 60px; position: relative; }
     .signs img.sig { max-height: 50px; max-width: 170px; }
-    .signs img.cachet { max-height: 60px; max-width: 80px; opacity: .85; }
+    .signs img.cachet { max-height: 60px; max-width: 170px; opacity: .9; }
     .signs .line { border-bottom: 1px solid #9aa3b2; width: 70%; margin: 0 auto; }
     /* Liste à imprimer : moins de colonnes, donc des caractères plus grands, lisibles une fois imprimés. */
     body.print { font-size: 13px; }
