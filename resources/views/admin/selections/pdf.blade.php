@@ -22,9 +22,11 @@
     .signs { width: 100%; margin-top: 16px; }
     .signs td { width: 50%; text-align: center; vertical-align: top; }
     .signs .label { font-size: 9px; text-transform: uppercase; color: #6b7280; letter-spacing: .4px; }
-    .signs .box { height: 60px; position: relative; }
-    .signs img.sig { max-height: 50px; max-width: 170px; }
-    .signs img.cachet { max-height: 60px; max-width: 170px; opacity: .9; }
+    /* Signature posée en travers du cachet, puis le nom du président. */
+    .signs .box { height: 70px; position: relative; }
+    .signs img.cachet { position: absolute; left: 120px; top: 2px; max-height: 60px; max-width: 170px; opacity: .9; }
+    .signs img.sig { position: absolute; left: 170px; top: 2px; width: 200px; max-height: 66px; }
+    .signs .name { font-weight: bold; text-decoration: underline; }
     .signs .line { border-bottom: 1px solid #9aa3b2; width: 70%; margin: 0 auto; }
     /* Liste à imprimer : moins de colonnes, donc des caractères plus grands, lisibles une fois imprimés. */
     body.print { font-size: 13px; }
@@ -164,7 +166,7 @@
                 @if($cachet)<img class="cachet" src="{{ $cachet }}" alt="">@endif
                 @if($signature)<img class="sig" src="{{ $signature }}" alt="">@endif
             </div>
-            <div class="line"></div>
+            @if(!empty($president))<div class="name">{{ $president }}</div>@else<div class="line"></div>@endif
         </td>
     </tr>
 </table>

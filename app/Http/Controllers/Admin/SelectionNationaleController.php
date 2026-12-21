@@ -430,6 +430,7 @@ class SelectionNationaleController extends Controller
             'official' => LicenceController::OFFICIAL,
             'signature' => ImageCarte::fromPath($selection->ligue->signature_president, ImageCarte::SIGNATURE),
             'cachet' => ImageCarte::fromPath($selection->ligue->cachet, ImageCarte::SIGNATURE),
+            'president' => $selection->ligue->presidentName(),
         ])->setPaper('a4', 'landscape');
 
         return $pdf->stream('selection-' . \Illuminate\Support\Str::slug($selection->ligue->nom . '-' . $selection->titre) . ($full ? '-federation' : '') . '.pdf');
