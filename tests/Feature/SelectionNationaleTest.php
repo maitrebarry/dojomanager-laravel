@@ -362,17 +362,24 @@ class SelectionNationaleTest extends TestCase
         $mission = $selection->fresh()->ordreMission();
         $this->assertSame(['Participation au Championnat national', 'Bamako', '2027-03-19', '2027-03-22', 'Sekou KEITA'],
             [$mission['objet'], $mission['destination'], $mission['date_depart'], $mission['date_retour'], $mission['chef']]);
+        $this->assertStringContainsString('hébergement et restauration à la charge de la Fédération', $mission['prise_en_charge']);
         $this->actingAs($this->ligueUser)->get(route('admin.selections.show', $selection))->assertOk()->assertSee('missionModal', false);
 
-        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), [
-            'numero' => '001/LRTS-2027', 'objet' => 'Participation au Championnat national', 'destination' => 'Bamako',
-            'date_depart' => '2027-03-19', 'date_retour' => '2027-03-18', 'date_signature' => '2027-03-10',
-        ])->assertSessionHasErrors('date_retour');
-        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), [
-            'numero' => '001/LRTS-2027', 'objet' => 'Participation au Championnat national', 'destination' => 'Bamako',
-            'date_depart' => '2027-03-19', 'date_retour' => '2027-03-22', 'date_signature' => '2027-03-10', 'chef' => 'Sekou KEITA',
-        ])->assertRedirect(route('admin.selections.mission', $selection));
-        $this->assertSame('001/LRTS-2027', $selection->fresh()->ordreMission()['numero']);
+        $form = ['objet' => 'Participation au Championnat national', 'destination' => 'Bamako',
+            'date_depart' => '2027-03-19', 'date_retour' => '2027-03-22', 'date_signature' => '2027-03-10', 'chef' => 'Sekou KEITA'];
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), ['date_retour' => '2027-03-18'] + $form)
+            ->assertSessionHasErrors('date_retour');
+        // Numéro automatique (compteur de la ligue pour l'année, sigle « Ligue de Ségou » → LS), gardé ensuite.
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), ['numero' => '999/X'] + $form)
+            ->assertRedirect(route('admin.selections.mission', $selection));
+        $this->assertSame('001/LS-2027', $selection->fresh()->ordreMission()['numero']);
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $selection), ['transport' => 'Car', 'references' => 'Lettre N°26-1141/MJSCICCC-DNSEP'] + $form);
+        $this->assertSame('001/LS-2027', $selection->fresh()->ordreMission()['numero']);
+        $other = $selection->replicate(['ordre_mission']); $other->titre = 'Coupe'; $other->save();
+        // Même compétition : les références des lettres sont reprises.
+        $this->assertSame('Lettre N°26-1141/MJSCICCC-DNSEP', $other->fresh()->ordreMission()['references']);
+        $this->actingAs($this->ligueUser)->post(route('admin.selections.mission.save', $other), $form);
+        $this->assertSame('002/LS-2027', $other->fresh()->ordreMission()['numero']);
 
         $this->actingAs($this->ligueUser)->get(route('admin.selections.mission', $selection))
             ->assertOk()->assertHeader('content-type', 'application/pdf');

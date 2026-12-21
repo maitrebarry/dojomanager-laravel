@@ -906,7 +906,8 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="modal-body">
                 <p class="small text-muted">{{ __($L . 'mission_help') }}</p>
                 <div class="row g-2">
-                    <div class="col-md-5"><label class="form-label small mb-1">{{ __($L . 'mission_numero') }}</label><input type="text" name="numero" value="{{ $mission['numero'] }}" maxlength="60" class="form-control form-control-sm" placeholder="Ex. : 001/LRTS-2026"></div>
+                    <div class="col-md-5"><label class="form-label small mb-1">{{ __($L . 'mission_numero') }}</label><input type="text" value="{{ $mission['numero'] ?: \App\Models\SelectionNationale::nextMissionNumero($selection->ligue, now()->year) }}" class="form-control form-control-sm bg-light" readonly>
+                        <div class="form-text">{{ __($L . ($mission['numero'] ? 'mission_numero_kept' : 'mission_numero_auto')) }}</div></div>
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'mission_fait_a') }}</label><input type="text" name="fait_a" value="{{ $mission['fait_a'] }}" maxlength="80" class="form-control form-control-sm"></div>
                     <div class="col-md-3"><label class="form-label small mb-1">{{ __($L . 'mission_date') }}</label><input type="date" name="date_signature" value="{{ $mission['date_signature'] }}" class="form-control form-control-sm" required></div>
                     <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_objet') }} *</label><input type="text" name="objet" value="{{ $mission['objet'] }}" maxlength="255" class="form-control form-control-sm" required></div>
@@ -918,8 +919,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         <datalist id="missionChefs">@foreach($selection->delegues as $dl)<option value="{{ $dl->fullName() }}">@endforeach</datalist>
                     </div>
                     <div class="col-md-6"><label class="form-label small mb-1">{{ __($L . 'mission_transport') }}</label><input type="text" name="transport" value="{{ $mission['transport'] }}" maxlength="160" class="form-control form-control-sm"></div>
-                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_references') }}</label><textarea name="references" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Ex. : Lettre N°26-1141/MJSCICCC-DNSEP du 18 décembre 2026 ; Soit-transmis N°26-0127/DRJS-S du 18 décembre 2026">{{ $mission['references'] }}</textarea></div>
-                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_prise_en_charge') }}</label><textarea name="prise_en_charge" rows="2" maxlength="500" class="form-control form-control-sm" placeholder="Ex. : Transport aller-retour à la charge de la Ligue ; hébergement et restauration à la charge de la Fédération.">{{ $mission['prise_en_charge'] }}</textarea></div>
+                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_references') }}</label><textarea name="references" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Lettre N°… du … ; Soit-transmis N°… du …">{{ $mission['references'] }}</textarea>
+                        <div class="form-text">{{ __($L . 'mission_references_help') }}</div></div>
+                    <div class="col-12"><label class="form-label small mb-1">{{ __($L . 'mission_prise_en_charge') }}</label><textarea name="prise_en_charge" rows="2" maxlength="500" class="form-control form-control-sm" >{{ $mission['prise_en_charge'] }}</textarea></div>
                 </div>
             </div>
             <div class="modal-footer">

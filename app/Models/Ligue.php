@@ -34,6 +34,13 @@ class Ligue extends Model
         'active' => 'boolean',
     ];
 
+    /** Nom du président de la ligue (compte actif qui a la fonction « Président de la ligue »). */
+    public function presidentName(): ?string
+    {
+        return User::where('role', 'ligue')->where('ligue_id', $this->id)
+            ->whereRaw('UPPER(fonction) = ?', ['PRESIDENT_LIGUE'])->where('status', 'active')->value('name');
+    }
+
     public function federation(): BelongsTo
     {
         return $this->belongsTo(Federation::class);

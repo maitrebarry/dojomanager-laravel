@@ -110,6 +110,14 @@ Route::middleware('auth')->group(function () {
         Route::get('selections/{selection}/pdf', [\App\Http\Controllers\Admin\SelectionNationaleController::class, 'pdf'])->name('selections.pdf');
         Route::get('selections/{selection}/ordre-mission', [\App\Http\Controllers\Admin\OrdreMissionController::class, 'pdf'])->name('selections.mission');
         Route::post('selections/{selection}/ordre-mission', [\App\Http\Controllers\Admin\OrdreMissionController::class, 'save'])->name('selections.mission.save');
+        // Courrier de la ligue : lettres à partir de modèles, numérotées et signées.
+        Route::get('courriers', [\App\Http\Controllers\Admin\CourrierController::class, 'index'])->name('courriers.index');
+        Route::get('courriers/nouveau', [\App\Http\Controllers\Admin\CourrierController::class, 'create'])->name('courriers.create');
+        Route::post('courriers', [\App\Http\Controllers\Admin\CourrierController::class, 'store'])->name('courriers.store');
+        Route::get('courriers/{courrier}/modifier', [\App\Http\Controllers\Admin\CourrierController::class, 'edit'])->name('courriers.edit');
+        Route::put('courriers/{courrier}', [\App\Http\Controllers\Admin\CourrierController::class, 'update'])->name('courriers.update');
+        Route::delete('courriers/{courrier}', [\App\Http\Controllers\Admin\CourrierController::class, 'destroy'])->name('courriers.destroy');
+        Route::get('courriers/{courrier}/pdf', [\App\Http\Controllers\Admin\CourrierController::class, 'pdf'])->name('courriers.pdf');
         Route::get('cartes-salle', [\App\Http\Controllers\Admin\CarteSalleController::class, 'index'])->name('cartes-salle.index');
         Route::post('cartes-salle/tarif', [\App\Http\Controllers\Admin\CarteSalleController::class, 'saveTarif'])->name('cartes-salle.tarif');
         Route::post('cartes-salle/paiement', [\App\Http\Controllers\Admin\CarteSalleController::class, 'pay'])->name('cartes-salle.pay');

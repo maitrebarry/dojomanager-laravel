@@ -33,7 +33,6 @@ class OrdreMissionController extends Controller
         abort_unless($this->isLigueOf($selection, $user) && ! $user->isReadOnly(), 403);
 
         $data = $request->validate([
-            'numero' => ['nullable', 'string', 'max:60'],
             'references' => ['nullable', 'string', 'max:1000'],
             'objet' => ['required', 'string', 'max:255'],
             'destination' => ['required', 'string', 'max:180'],
@@ -45,7 +44,13 @@ class OrdreMissionController extends Controller
             'fait_a' => ['nullable', 'string', 'max:80'],
             'date_signature' => ['required', 'date'],
         ]);
-        $selection->update(['ordre_mission' => $data]);
+        // Numéro automatique : attribué au premier enregistrement, puis gardé.
+        \Illuminate\Support\Facades\DB::transaction(function () use ($selection, $data) {
+            \App\Models\Ligue::whereKey($selection->ligue_id)->lockForUpdate()->first(); // deux postes : pas le même numéro
+            $numero = $selection->fresh()->ordre_mission['numero'] ?? null;
+            $data['numero'] = $numero ?: SelectionNationale::nextMissionNumero($selection->ligue, (int) substr($data['date_signature'], 0, 4));
+            $selection->update(['ordre_mission' => $data]);
+        });
         ActivityLog::log(action: 'update', subject: 'SelectionNationale', subjectId: $selection->id,
             description: 'Ordre de mission de la sélection « ' . $selection->titre . ' » enregistré');
 
@@ -67,8 +72,7 @@ class OrdreMissionController extends Controller
             ->values();
 
         // Président de la ligue : son nom sous la signature.
-        $president = User::where('role', 'ligue')->where('ligue_id', $ligue->id)
-            ->whereRaw('UPPER(fonction) = ?', ['PRESIDENT_LIGUE'])->where('status', 'active')->value('name');
+        $president = $ligue->presidentName();
 
         $pdf = Pdf::loadView('admin.selections.ordre-mission', [
             'selection' => $selection,

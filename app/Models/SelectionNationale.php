@@ -84,20 +84,30 @@ class SelectionNationale extends Model
         $debut = $this->date_competition;
         $fin = $this->date_fin ?? $debut;
         $chef = $this->delegues->firstWhere('fonction', 'chef');
+        // Références des lettres : celles d'un autre ordre de mission de la ligue pour la même compétition.
+        $references = $this->competition_id ? self::where('ligue_id', $this->ligue_id)->where('competition_id', $this->competition_id)
+            ->whereKeyNot($this->id)->whereNotNull('ordre_mission')->latest('updated_at')->get(['ordre_mission'])
+            ->map(fn ($s) => trim((string) ($s->ordre_mission['references'] ?? '')))->first(fn ($r) => $r !== '') : null;
 
         return array_merge([
             'numero' => '',
-            'references' => '',
+            'references' => $references ?? '',
             'objet' => 'Participation au ' . ($this->competition?->nom ?? $this->titre),
             'destination' => (string) $this->lieu,
             'date_depart' => $debut?->copy()->subDay()->toDateString(),
             'date_retour' => $fin?->copy()->addDay()->toDateString(),
             'chef' => $chef?->fullName() ?? '',
             'transport' => 'Transport en commun',
-            'prise_en_charge' => '',
+            'prise_en_charge' => 'Transport aller-retour à la charge de la Ligue ; hébergement et restauration à la charge de la Fédération.',
             'fait_a' => (string) ($this->ligue?->region ?: ''),
             'date_signature' => now()->toDateString(),
         ], array_filter($this->ordre_mission ?? [], fn ($v) => $v !== null));
+    }
+
+    /** Prochain numéro d'ordre de mission : registre des documents sortants de la ligue (cf. RegistreCourrier). */
+    public static function nextMissionNumero(Ligue $ligue, int $annee): string
+    {
+        return \App\Support\RegistreCourrier::next($ligue, $annee);
     }
 
     /** Année de référence de l'âge sportif (année de la compétition − année de naissance). */

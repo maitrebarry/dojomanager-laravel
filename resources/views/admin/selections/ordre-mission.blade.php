@@ -21,10 +21,10 @@
     .sign { width: 100%; margin-top: 16px; }
     .sign td { vertical-align: top; }
     .sign .who { text-align: center; width: 50%; }
-    .sign .box { height: 78px; position: relative; }
-    .sign img.sig { max-height: 62px; max-width: 190px; }
-    /* Cachet rond ou rectangulaire, lisible : jusqu'à 200 px de large. */
-    .sign img.cachet { max-height: 78px; max-width: 200px; opacity: .9; }
+    /* Signature posée en travers du cachet, comme sur un document signé à la main. */
+    .sign .box { height: 96px; position: relative; }
+    .sign img.cachet { position: absolute; left: 40px; top: 4px; max-height: 76px; max-width: 200px; opacity: .9; }
+    .sign img.sig { position: absolute; left: 110px; top: 6px; width: 250px; max-height: 84px; }
     .sign .name { font-weight: bold; text-decoration: underline; }
     .visas { width: 100%; border-collapse: collapse; margin-top: 22px; }
     .visas td { width: 50%; border: 1px solid #6b7280; padding: 6px 8px; height: 92px; vertical-align: top; font-size: 11px; }
