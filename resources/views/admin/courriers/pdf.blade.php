@@ -8,6 +8,7 @@
     .head { width: 100%; border-collapse: collapse; }
     .head td { width: 50%; vertical-align: top; text-align: center; font-size: 11px; line-height: 1.45; text-transform: uppercase; }
     .head .stars { letter-spacing: 2px; }
+    .head .ministry { font-size: 10px; }
     .head .motto { text-transform: none; font-style: italic; }
     .meta { width: 100%; border-collapse: collapse; margin-top: 14px; }
     .meta td { vertical-align: top; }
@@ -46,6 +47,7 @@
 <table class="head">
     <tr>
         <td>
+            <span class="ministry">{{ $official['ministry'] }}</span><br><span class="stars">********</span><br>
             {{ $federation }}<br><span class="stars">********</span><br>
             <strong>{{ $ligue->nom }}</strong><br><span class="stars">********</span>
         </td>

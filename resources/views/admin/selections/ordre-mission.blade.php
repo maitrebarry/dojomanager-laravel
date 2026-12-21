@@ -8,27 +8,34 @@
     .head { width: 100%; border-collapse: collapse; }
     .head td { width: 50%; vertical-align: top; text-align: center; font-size: 11px; line-height: 1.45; text-transform: uppercase; }
     .head .stars { letter-spacing: 2px; }
+    .head .ministry { font-size: 10px; }
     .head .motto { text-transform: none; font-style: italic; }
-    .date { text-align: right; margin: 14px 0 10px; }
-    h1 { text-align: center; font-size: 19px; margin: 16px 0 4px; text-decoration: underline; letter-spacing: .5px; }
-    .num { text-align: center; font-size: 13px; margin-bottom: 16px; }
-    p.intro { text-align: justify; line-height: 1.6; margin: 0 0 12px; }
-    table.fields { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    table.fields td { padding: 6px 4px; vertical-align: top; line-height: 1.45; border-bottom: 1px dotted #9ca3af; }
+    .date { text-align: right; margin: 10px 0 6px; }
+    h1 { text-align: center; font-size: 19px; margin: 8px 0 2px; text-decoration: underline; letter-spacing: .5px; }
+    .num { text-align: center; font-size: 13px; margin-bottom: 10px; }
+    p.intro { text-align: justify; line-height: 1.5; margin: 0 0 8px; }
+    table.fields { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    table.fields td { padding: 4px 4px; vertical-align: top; line-height: 1.45; border-bottom: 1px dotted #9ca3af; }
     table.fields td.k { width: 34%; font-weight: bold; }
     .refs { white-space: pre-line; }
-    p.closing { text-align: justify; line-height: 1.6; margin: 10px 0 0; }
-    .sign { width: 100%; margin-top: 16px; }
+    p.closing { text-align: justify; line-height: 1.5; margin: 6px 0 0; }
+    .sign { width: 100%; margin-top: 8px; }
     .sign td { vertical-align: top; }
     .sign .who { text-align: center; width: 50%; }
     /* Signature posée en travers du cachet, comme sur un document signé à la main. */
-    .sign .box { height: 96px; position: relative; }
+    .sign .box { height: 80px; position: relative; }
     .sign img.cachet { position: absolute; left: 40px; top: 4px; max-height: 76px; max-width: 200px; opacity: .9; }
     .sign img.sig { position: absolute; left: 110px; top: 6px; width: 250px; max-height: 84px; }
     .sign .name { font-weight: bold; text-decoration: underline; }
-    .visas { width: 100%; border-collapse: collapse; margin-top: 22px; }
-    .visas td { width: 50%; border: 1px solid #6b7280; padding: 6px 8px; height: 92px; vertical-align: top; font-size: 11px; }
+    .visas { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .visas td { width: 50%; border: 1px solid #6b7280; padding: 5px 8px; height: 92px; vertical-align: top; font-size: 11px; }
     .visas .t { font-weight: bold; text-transform: uppercase; text-align: center; margin-bottom: 6px; }
+    /* Vu au départ : visé par le président de la ligue (signature sur le cachet, en plus petit). */
+    .visas .depart { text-align: center; }
+    .visas .vbox { height: 58px; position: relative; }
+    .visas img.cachet { position: absolute; left: 30px; top: 2px; max-height: 54px; max-width: 150px; opacity: .9; }
+    .visas img.sig { position: absolute; left: 80px; top: 2px; width: 180px; max-height: 60px; }
+    .visas .name { font-weight: bold; text-decoration: underline; }
     .break { page-break-before: always; }
     h2 { text-align: center; font-size: 15px; margin: 6px 0 2px; text-transform: uppercase; }
     .sub { text-align: center; font-size: 11px; color: #374151; margin-bottom: 10px; }
@@ -56,6 +63,7 @@
 <table class="head">
     <tr>
         <td>
+            <span class="ministry">{{ $official['ministry'] }}</span><br><span class="stars">********</span><br>
             {{ $federation }}<br><span class="stars">********</span><br>
             <strong>{{ $ligue->nom }}</strong><br><span class="stars">********</span>
         </td>
@@ -121,7 +129,16 @@
 
 <table class="visas">
     <tr>
-        <td><div class="t">Vu au départ</div>{{ $faitA }}, le ……………………<br><br>Signature et cachet :</td>
+        <td class="depart">
+            <div class="t">Vu au départ</div>
+            {{ $faitA }}, le {{ $fmt($mission['date_depart']) }}<br>
+            <strong>Le Président de la Ligue</strong>
+            <div class="vbox">
+                @if($cachet)<img class="cachet" src="{{ $cachet }}" alt="">@endif
+                @if($signature)<img class="sig" src="{{ $signature }}" alt="">@endif
+            </div>
+            @if($president)<span class="name">{{ $president }}</span>@endif
+        </td>
         <td><div class="t">Vu à l'arrivée</div>{{ $mission['destination'] ?: '……………' }}, le ……………………<br><br>Signature et cachet :</td>
     </tr>
 </table>
