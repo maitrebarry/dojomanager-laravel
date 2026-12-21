@@ -173,19 +173,17 @@
 
 <h3>Athlètes ({{ $nbAthletes }})</h3>
 <table class="list">
-    <thead><tr><th class="c" style="width: 6%;">N°</th><th>Prénom et NOM</th><th class="c" style="width: 7%;">Sexe</th><th>Date de naissance</th><th>Épreuve / catégorie</th><th>Club</th></tr></thead>
+    <thead><tr><th class="c" style="width: 6%;">N°</th><th>Prénom et NOM</th><th class="c" style="width: 7%;">Sexe</th><th>Épreuve / catégorie</th></tr></thead>
     <tbody>
         @forelse($athletes as $i => $a)
             <tr>
                 <td class="c">{{ $i + 1 }}</td>
                 <td><strong>{{ $a->fullName() }}</strong></td>
                 <td class="c">{{ $a->sexe ?? '—' }}</td>
-                <td>{{ $a->date_naissance?->format('d/m/Y') ?? '—' }}</td>
                 <td>{{ $a->categoryLabel($formsLabel) ?: '—' }}@if($a->statut === 'remplacant') <em>(remplaçant)</em>@endif</td>
-                <td>{{ $a->salle?->nom ?? $a->club ?? '—' }}</td>
             </tr>
         @empty
-            <tr><td colspan="6" class="c">Aucun athlète.</td></tr>
+            <tr><td colspan="4" class="c">Aucun athlète.</td></tr>
         @endforelse
     </tbody>
 </table>
