@@ -53,16 +53,17 @@
                                     </td>
                                     <td><span class="fw-semibold">{{ $m->name }}</span>@if($m->grade)<br><small class="text-muted">{{ $m->grade->nom_grade }}</small>@endif</td>
                                     <td>
-                                        @if($canManage && !$inactive)
+                                        @if($canManage && !$inactive && ($canAssignPresident || !$m->isLiguePresident()))
                                             <form method="POST" action="{{ route('admin.bureau-ligue.update', $m) }}">
                                                 @csrf @method('PATCH')
                                                 <select name="fonction" class="form-select form-select-sm" onchange="this.form.submit()">
                                                     <option value="">{{ __('messages.bureau_ligue.no_fonction') }}</option>
-                                                    @foreach($fonctions as $f)<option value="{{ $f }}" @selected(strtoupper((string) $m->fonction) === $f)>{{ \App\Shared\Enums\UserRole::fonctionLabel($f) }}</option>@endforeach
+                                                    @foreach($fonctions as $f)@continue($f === 'PRESIDENT_LIGUE' && !$canAssignPresident)<option value="{{ $f }}" @selected(strtoupper((string) $m->fonction) === $f)>{{ \App\Shared\Enums\UserRole::fonctionLabel($f) }}</option>@endforeach
                                                 </select>
                                             </form>
                                         @else
                                             {{ \App\Shared\Enums\UserRole::fonctionLabel($m->fonction) ?? __('messages.bureau_ligue.no_fonction') }}
+                                            @if($canManage && !$inactive)<i class="fas fa-lock text-muted ms-1" title="{{ __('messages.bureau_ligue.president_reserved') }}"></i>@endif
                                         @endif
                                     </td>
                                     <td class="text-nowrap">{{ $m->phone }}</td>
@@ -77,7 +78,7 @@
                                     </td>
                                     @if($canManage)
                                         <td class="text-end">
-                                            @if(!$inactive && $m->id !== auth()->id())
+                                            @if(!$inactive && $m->id !== auth()->id() && ($canAssignPresident || !$m->isLiguePresident()))
                                                 <form method="POST" action="{{ route('admin.bureau-ligue.destroy', $m) }}" onsubmit="return dojoConfirmDelete(this, @js(__('messages.bureau_ligue.remove_confirm', ['name' => $m->name])))">
                                                     @csrf @method('DELETE')
                                                     <button class="btn btn-sm btn-link text-danger p-0" title="{{ __('messages.bureau_ligue.remove') }}"><i class="fas fa-user-slash"></i></button>
@@ -96,7 +97,7 @@
             </div>
             @php $missing = array_diff(['PRESIDENT_LIGUE'], $members->where('status', 'active')->pluck('fonction')->map(fn ($f) => strtoupper((string) $f))->all()); @endphp
             @if($missing)
-                <div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-triangle-exclamation me-1"></i> {{ __('messages.bureau_ligue.no_president') }}</div>
+                <div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-triangle-exclamation me-1"></i> {{ __($canAssignPresident ? 'messages.bureau_ligue.no_president' : 'messages.bureau_ligue.no_president_ligue') }}</div>
             @endif
         </div>
 

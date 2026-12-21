@@ -193,4 +193,46 @@ class LicenceRegionaleTest extends TestCase
         ])->assertSessionHas('warning');
         $this->assertSame(2, LicencePaiement::where('disciple_id', $b->id)->count());
     }
+
+    public function test_black_belts_of_the_register_pay_the_licence_and_get_a_dan_card(): void
+    {
+        LicenceTarif::create(['ligue_id' => $this->ligue->id, 'annee' => now()->year, 'montant' => 2000]);
+        $fed = $this->ligue->federation_id;
+        $keup = \App\Models\Grade::create(['nom_grade' => '1er Keup test', 'niveau' => 9, 'type_grade' => 'KEUP', 'ceinture' => 'Rouge', 'federation_id' => $fed]);
+        \App\Models\Grade::create(['nom_grade' => '1er Dan test', 'niveau' => 10, 'type_grade' => 'DAN', 'ceinture' => 'Noire', 'federation_id' => $fed]);
+        $dan2 = \App\Models\Grade::create(['nom_grade' => '2e Dan test', 'niveau' => 11, 'type_grade' => 'DAN', 'ceinture' => 'Noire', 'federation_id' => $fed]);
+        $cn = \App\Models\CeintureNoireManuelle::create([
+            'prenom' => 'Seydou', 'nom' => 'Traore', 'grade_id' => $dan2->id, 'federation_id' => $fed,
+            'ligue_id' => $this->ligue->id, 'salle_id' => $this->salle->id, 'date_obtention_grade' => '2020-03-01',
+        ]);
+        $kid = $this->disciple($this->salle, 'Awa', 'Diarra', null, ['grade_id' => $keup->id]);
+
+        // Non payée : la carte régionale ne s'imprime pas.
+        $this->actingAs($this->ligueUser)->get(route('admin.licences.disciples', ['manuelle_ids' => $cn->id]))
+            ->assertRedirect(route('admin.licences-regionales.index', ['cn_ids' => (string) $cn->id]));
+
+        // Listée sur la page des licences, payée avec un disciple sur le même reçu.
+        $this->actingAs($this->ligueUser)->get(route('admin.licences-regionales.index'))
+            ->assertOk()->assertSee('Seydou TRAORE')->assertSee('Ceinture noire (registre)');
+        $this->actingAs($this->ligueUser)->post(route('admin.licences-regionales.pay'), [
+            'annee' => now()->year, 'ids' => [$kid->id], 'cn_ids' => [$cn->id], 'mode_paiement' => 'ESPECES',
+            'date_paiement' => now()->toDateString(),
+        ])->assertSessionHas('success');
+        $this->assertSame(1, LicencePaiement::where('ceinture_noire_id', $cn->id)->count());
+        $reference = LicencePaiement::where('ceinture_noire_id', $cn->id)->value('reference');
+        $this->assertSame($reference, LicencePaiement::where('disciple_id', $kid->id)->value('reference'));
+        $this->actingAs($this->ligueUser)->get(route('admin.licences-regionales.receipt', $reference))->assertOk();
+
+        // Payée deux fois ? Non : le second encaissement ne fait rien.
+        $this->actingAs($this->ligueUser)->post(route('admin.licences-regionales.pay'), [
+            'annee' => now()->year, 'cn_ids' => [$cn->id], 'mode_paiement' => 'ESPECES', 'date_paiement' => now()->toDateString(),
+        ])->assertSessionHas('error');
+
+        // Carte de la ceinture noire : blanche, verso en dan ; le disciple garde le verso kieup.
+        $html = $this->actingAs($this->ligueUser)->get(route('admin.licences.disciples', ['ids' => $kid->id, 'manuelle_ids' => $cn->id]))
+            ->assertOk()->assertSee('2ème DAN')->assertSee('9ème DAN')->assertSee('1er KIEUP')
+            ->assertSee('01/03/2020')->getContent(); // date d'obtention de son 2e dan, sur sa ligne
+        $this->assertSame(2, substr_count($html, 'legacy-card black-belt'));
+        $this->assertSame(4, substr_count($html, 'class="legacy-card '));
+    }
 }

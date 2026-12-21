@@ -466,7 +466,10 @@
                     <span class="rounded border bg-light text-muted d-inline-flex align-items-center justify-content-center js-photo-empty" style="width:72px;height:88px;"><i class="fas fa-camera fa-lg"></i></span>
                     <div class="flex-grow-1">
                         <label class="form-label small mb-1">{{ __($L . 'photo') }}</label>
-                        <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input">
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <label class="btn btn-sm btn-outline-primary mb-0"><i class="fas fa-camera me-1"></i> {{ __($L . 'photo_take') }}<input type="file" accept="image/*" capture="environment" class="js-photo-camera" hidden></label>
+                            <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input flex-grow-1 w-auto">
+                        </div>
                         <div class="form-text">{{ __($L . 'photo_help') }}</div>
                     </div>
                 </div>
@@ -554,7 +557,10 @@
                     <span class="rounded border bg-light text-muted d-inline-flex align-items-center justify-content-center js-photo-empty" style="width:72px;height:88px;"><i class="fas fa-camera fa-lg"></i></span>
                     <div class="flex-grow-1">
                         <label class="form-label small mb-1">{{ __($L . 'photo') }}</label>
-                        <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input">
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <label class="btn btn-sm btn-outline-primary mb-0"><i class="fas fa-camera me-1"></i> {{ __($L . 'photo_take') }}<input type="file" accept="image/*" capture="environment" class="js-photo-camera" hidden></label>
+                            <input type="file" name="photo_file" accept="image/*" class="form-control form-control-sm js-photo-input flex-grow-1 w-auto">
+                        </div>
                         <div class="form-text">{{ __($L . 'photo_help') }}</div>
                     </div>
                 </div>
@@ -645,6 +651,25 @@ document.addEventListener('DOMContentLoaded', function () {
         input.addEventListener('change', function () {
             var file = input.files && input.files[0];
             if (file) showPhoto(input.form, URL.createObjectURL(file));
+        });
+    });
+    // « Prendre une photo » (tablette, téléphone) : la photo prise passe dans le champ envoyé ;
+    // elle y est réduite avant l'envoi (js/photo-shrink.js), comme un fichier choisi.
+    document.querySelectorAll('.js-photo-camera').forEach(function (cam) {
+        cam.addEventListener('change', function () {
+            var file = cam.files && cam.files[0];
+            if (!file) return;
+            var input = cam.form.querySelector('.js-photo-input');
+            try {
+                var dt = new DataTransfer(); dt.items.add(file);
+                input.files = dt.files;
+                cam.value = '';
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            } catch (e) {
+                // Navigateur ancien : la photo prise est envoyée telle quelle.
+                input.removeAttribute('name'); cam.setAttribute('name', 'photo_file');
+                showPhoto(cam.form, URL.createObjectURL(file));
+            }
         });
     });
     // Un manque cliqué ouvre la fiche à compléter.
@@ -892,9 +917,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     @forelse($licences['people'] as $p)
                         <label class="list-group-item d-flex align-items-center gap-2 py-1">
                             @if($p['reference'])<i class="fas fa-circle-check text-success"></i>
-                            @else<input type="checkbox" name="ids[]" value="{{ $p['id'] }}" class="form-check-input m-0 js-sel-pay" data-group="{{ $p['group'] }}" checked>@endif
+                            @else<input type="checkbox" name="{{ $p['field'] }}[]" value="{{ $p['id'] }}" class="form-check-input m-0 js-sel-pay" data-group="{{ $p['group'] }}" checked>@endif
                             <span class="flex-grow-1"><span class="fw-semibold">{{ $p['name'] }}</span> <small class="text-muted">{{ $p['nmle'] ? '· ' . $p['nmle'] : '' }} {{ $p['salle'] ? '· ' . $p['salle'] : '' }}</small>
-                                @if($p['group'] === 'delegation')<span class="badge bg-primary-subtle text-primary-emphasis">{{ __($L . 'stats_delegation') }}</span>@endif</span>
+                                @if($p['group'] === 'delegation')<span class="badge bg-primary-subtle text-primary-emphasis">{{ __($L . 'stats_delegation') }}</span>@endif
+                                @if($p['black_belt'])<span class="badge text-bg-dark">{{ __('messages.licences_regionales.black_belt_register') }}</span>@endif</span>
                             @if($p['reference'])<a href="{{ route('admin.licences-regionales.receipt', $p['reference']) }}" target="_blank" class="badge text-bg-success text-decoration-none">{{ __('messages.licences_regionales.status_paid_one') }} · {{ $p['reference'] }}</a>
                             @else<span class="badge text-bg-secondary">{{ __('messages.licences_regionales.status_unpaid_one') }}</span>@endif
                         </label>

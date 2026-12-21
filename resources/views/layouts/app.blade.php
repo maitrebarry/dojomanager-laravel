@@ -1076,6 +1076,7 @@
 
     @include('partials.localized-inputs-script')
     @include('partials.pwa')
+    <script src="{{ asset('js/photo-shrink.js') }}?v=1"></script>
     @yield('scripts')
 </body>
 </html>

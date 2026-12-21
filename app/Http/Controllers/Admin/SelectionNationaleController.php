@@ -639,8 +639,8 @@ class SelectionNationaleController extends Controller
     /**
      * Paiement groupé des licences régionales de l'année depuis la sélection (même encaissement
      * et même reçu que « Licences régionales ») : disciples retenus et de la délégation, une
-     * seule fois chacun. Les comptes et les ceintures noires saisies à la main n'ont pas de
-     * licence à payer. Null pour qui n'encaisse pas.
+     * seule fois chacun, et ceintures noires du registre retenues (même licence, même tarif).
+     * Les comptes n'ont pas de licence à payer. Null pour qui n'encaisse pas.
      */
     private function licencePayments(SelectionNationale $selection, $user): ?array
     {
@@ -658,15 +658,28 @@ class SelectionNationaleController extends Controller
         $paid = LicencePaiement::where('ligue_id', $selection->ligue_id)->where('annee', $annee)
             ->whereIn('disciple_id', $people->pluck('id'))->get(['disciple_id', 'reference'])->keyBy('disciple_id');
 
+        // Ceintures noires du registre retenues comme athlètes (sans fiche disciple).
+        $cnIds = $selection->athletes()->whereNull('disciple_id')->whereNotNull('ceinture_noire_id')->pluck('ceinture_noire_id')->unique();
+        $ceintures = $cnIds->isEmpty() ? collect() : \App\Models\CeintureNoireManuelle::visibleTo($user)->whereNull('archived_at')
+            ->whereIn('id', $cnIds)
+            ->where(fn ($q) => $q->where('ligue_id', $selection->ligue_id)->orWhereHas('salle', fn ($s) => $s->where('ligue_id', $selection->ligue_id)))
+            ->with('salle:id,nom')->orderBy('nom')->orderBy('prenom')->get(['id', 'prenom', 'nom', 'nmle', 'salle_id']);
+        $paidCn = $ceintures->isEmpty() ? collect() : LicencePaiement::where('ligue_id', $selection->ligue_id)->where('annee', $annee)
+            ->whereIn('ceinture_noire_id', $ceintures->pluck('id'))->get(['ceinture_noire_id', 'reference'])->keyBy('ceinture_noire_id');
+
         return [
             'annee' => $annee,
             'tarif' => (float) LicenceTarif::montantFor($selection->ligue_id, $annee),
             'people' => $people->map(fn ($d) => [
-                'id' => $d->id, 'name' => $d->prenom . ' ' . mb_strtoupper($d->nom), 'nmle' => $d->nmle, 'salle' => $d->salle?->nom,
-                'group' => $athletes->has($d->id) ? 'athlete' : 'delegation',
+                'id' => $d->id, 'field' => 'ids', 'name' => $d->prenom . ' ' . mb_strtoupper($d->nom), 'nmle' => $d->nmle, 'salle' => $d->salle?->nom,
+                'group' => $athletes->has($d->id) ? 'athlete' : 'delegation', 'black_belt' => false,
                 'reference' => $paid->get($d->id)?->reference,
-            ]),
-            'unpaid' => $people->count() - $paid->count(),
+            ])->concat($ceintures->map(fn ($m) => [
+                'id' => $m->id, 'field' => 'cn_ids', 'name' => $m->prenom . ' ' . mb_strtoupper($m->nom), 'nmle' => $m->nmle, 'salle' => $m->salle?->nom,
+                'group' => 'athlete', 'black_belt' => true,
+                'reference' => $paidCn->get($m->id)?->reference,
+            ]))->values(),
+            'unpaid' => $people->count() - $paid->count() + $ceintures->count() - $paidCn->count(),
         ];
     }
 

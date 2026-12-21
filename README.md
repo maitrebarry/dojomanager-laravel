@@ -359,6 +359,9 @@ se connecte avec son téléphone et un mot de passe à 6 chiffres, affiché une 
 fois. Un compte de la ligue qui existe déjà peut recevoir une fonction depuis la
 liste. Retirer un membre désactive son compte.
 
+La fonction de **président de la ligue** est attribuée, changée ou retirée uniquement
+par la **fédération** ou le **superadmin** ; la ligue gère les autres fonctions.
+
 Les **vice-présidents** voient toute leur ligue, comme le président, mais **en
 lecture seule** : toute modification est refusée, sauf la déconnexion, la langue,
 le profil et le mot de passe. Un bandeau le rappelle sur chaque page.

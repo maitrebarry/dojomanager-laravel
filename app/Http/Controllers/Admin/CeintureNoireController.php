@@ -172,7 +172,7 @@ class CeintureNoireController extends Controller
 
         if ($request->hasFile('photo')) {
             $data['photo_path'] = $request->file('photo')->store('ceintures-noires', 'public');
-            ImageOrientation::fix(Storage::disk('public')->path($data['photo_path']));
+            ImageOrientation::fixPhoto(Storage::disk('public')->path($data['photo_path']));
         }
 
         // Matricule attribué automatiquement (jamais saisi à la main) : préfixe de
@@ -207,7 +207,7 @@ class CeintureNoireController extends Controller
                 Storage::disk('public')->delete($ceintures_noire->photo_path);
             }
             $data['photo_path'] = $request->file('photo')->store('ceintures-noires', 'public');
-            ImageOrientation::fix(Storage::disk('public')->path($data['photo_path']));
+            ImageOrientation::fixPhoto(Storage::disk('public')->path($data['photo_path']));
         }
 
         $ceintures_noire->update($data);

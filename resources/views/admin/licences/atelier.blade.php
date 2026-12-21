@@ -102,10 +102,20 @@
                             </tr>
                         @endforeach
                         @foreach($others as $o)
-                            <tr class="js-row" data-search="{{ mb_strtolower($o['name']) }}">
-                                <td><input type="checkbox" class="form-check-input js-pick" data-kind="{{ $o['kind'] }}" value="{{ $o['id'] }}" checked></td>
+                            @php $ok = ($o['paid'] ?? null) !== false; @endphp
+                            <tr class="js-row {{ $ok ? '' : 'text-muted' }}" data-search="{{ mb_strtolower($o['name']) }}">
+                                <td><input type="checkbox" class="form-check-input js-pick" data-kind="{{ $o['kind'] }}" value="{{ $o['id'] }}" @checked($ok) @disabled(!$ok)></td>
                                 <td class="fw-semibold">{{ $o['name'] }}</td>
-                                <td class="small" colspan="{{ $paid !== null ? 3 : 2 }}"><span class="badge text-bg-dark">{{ __($L . 'black_belt') }}</span></td>
+                                <td class="small" colspan="{{ $paid !== null && isset($o['paid']) ? 2 : ($paid !== null ? 3 : 2) }}"><span class="badge text-bg-dark">{{ __($L . 'black_belt') }}</span></td>
+                                @if(isset($o['paid']))
+                                    <td class="small">
+                                        @if($o['paid'])
+                                            <span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-check me-1"></i>{{ __($L . 'paid') }}</span>
+                                        @else
+                                            <a href="{{ route('admin.licences-regionales.index', ['cn_ids' => $o['id']]) }}" class="badge bg-warning text-dark text-decoration-none"><i class="fas fa-coins me-1"></i>{{ __($L . 'unpaid') }}</a>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

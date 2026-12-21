@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\CeintureNoireManuelle;
 use App\Models\Disciple;
 use App\Models\LicencePaiement;
 use App\Models\LicenceTarif;
@@ -21,7 +22,8 @@ use Illuminate\View\View;
 /**
  * Licences régionales payantes : la ligue fixe son tarif de l'année, encaisse la licence
  * par groupe de disciples (une salle, la salle d'attente « SANS SALLE », ou une sélection),
- * et remet un reçu groupé. La carte régionale d'un disciple ne s'imprime qu'une fois payée
+ * et remet un reçu groupé. Les ceintures noires du registre (sans fiche disciple) la paient
+ * aussi, au même tarif et sur le même reçu. La carte régionale d'un disciple ne s'imprime qu'une fois payée
  * (cf. LicenceController::disciples).
  */
 class LicenceRegionaleController extends Controller
@@ -55,26 +57,43 @@ class LicenceRegionaleController extends Controller
             ->orderBy('prenom')->orderBy('nom')
             ->get(['id', 'prenom', 'nom', 'nom_complet', 'sexe', 'date_naissance', 'telephone', 'nmle', 'photo', 'salle_id', 'grade_id']);
 
-        $paid = LicencePaiement::where('ligue_id', $ligue->id)->where('annee', $annee)
-            ->orderBy('id')->get(['id', 'disciple_id', 'reference', 'date_paiement', 'montant'])
-            ->groupBy('disciple_id');
+        $allCn = $this->ceinturesNoires($user, $ligue)
+            ->with(['salle:id,nom', 'grade:id,nom_grade'])
+            ->orderBy('prenom')->orderBy('nom')->get();
+
+        $payments = LicencePaiement::where('ligue_id', $ligue->id)->where('annee', $annee)
+            ->orderBy('id')->get(['id', 'disciple_id', 'ceinture_noire_id', 'reference', 'date_paiement', 'montant']);
+        $paid = $payments->whereNotNull('disciple_id')->groupBy('disciple_id');
+        $paidCn = $payments->whereNotNull('ceinture_noire_id')->groupBy('ceinture_noire_id');
 
         $perSalle = $all->groupBy('salle_id')->map(fn ($list) => [
             'total' => $list->count(),
             'paid' => $list->filter(fn ($d) => $paid->has($d->id))->count(),
         ]);
+        foreach ($allCn->groupBy('salle_id') as $sid => $list) {
+            $row = $perSalle->get($sid, ['total' => 0, 'paid' => 0]);
+            $perSalle->put($sid, [
+                'total' => $row['total'] + $list->count(),
+                'paid' => $row['paid'] + $list->filter(fn ($m) => $paidCn->has($m->id))->count(),
+            ]);
+        }
+        $cnIds = $this->parseIds($request->query('cn_ids'));
+        $selected = !empty($ids) || !empty($cnIds);
 
         $statut = $request->query('statut');
         $text = trim((string) $request->query('q'));
         $key = $text !== '' ? DiscipleDuplicates::nameKey($text, '') : '';
-        $disciples = $all
-            ->when(!empty($ids), fn ($list) => $list->whereIn('id', $ids))
-            ->when($salleId && empty($ids), fn ($list) => $list->where('salle_id', $salleId))
-            ->when($statut === 'payes', fn ($list) => $list->filter(fn ($d) => $paid->has($d->id)))
-            ->when($statut === 'impayes', fn ($list) => $list->reject(fn ($d) => $paid->has($d->id)))
-            ->when($key !== '', fn ($list) => $list->filter(fn ($d) => str_contains(DiscipleDuplicates::nameKey($d->prenom, $d->nom), $key)
-                || str_contains((string) $d->nmle, $text) || str_contains((string) $d->telephone, $text)))
+        // Mêmes filtres pour les disciples et pour les ceintures noires du registre.
+        $filter = fn ($list, array $only, $paidOf) => $list
+            ->when($selected, fn ($l) => $l->whereIn('id', $only))
+            ->when($salleId && !$selected, fn ($l) => $l->where('salle_id', $salleId))
+            ->when($statut === 'payes', fn ($l) => $l->filter(fn ($p) => $paidOf->has($p->id)))
+            ->when($statut === 'impayes', fn ($l) => $l->reject(fn ($p) => $paidOf->has($p->id)))
+            ->when($key !== '', fn ($l) => $l->filter(fn ($p) => str_contains(DiscipleDuplicates::nameKey($p->prenom, $p->nom), $key)
+                || str_contains((string) $p->nmle, $text) || str_contains((string) $p->telephone, $text)))
             ->values();
+        $disciples = $filter($all, $ids, $paid);
+        $ceinturesNoires = $filter($allCn, $cnIds, $paidCn);
 
         $receipts = LicencePaiement::where('ligue_id', $ligue->id)->where('annee', $annee)
             ->selectRaw('reference, COUNT(*) AS nombre, SUM(montant) AS total, MAX(date_paiement) AS date_paiement, MIN(salle_nom) AS salle_min, MAX(salle_nom) AS salle_max, MAX(mode_paiement) AS mode_paiement')
@@ -88,11 +107,18 @@ class LicenceRegionaleController extends Controller
             'salles' => $salles,
             'salleId' => $salleId,
             'ids' => $ids,
+            'cnIds' => $cnIds,
+            'selected' => $selected,
             'perSalle' => $perSalle,
             'disciples' => $disciples,
+            'ceinturesNoires' => $ceinturesNoires,
             'paid' => $paid,
+            'paidCn' => $paidCn,
             'duplicateIds' => DiscipleDuplicates::clusterIds($all),
-            'totals' => ['total' => $all->count(), 'paid' => $all->filter(fn ($d) => $paid->has($d->id))->count()],
+            'totals' => [
+                'total' => $all->count() + $allCn->count(),
+                'paid' => $all->filter(fn ($d) => $paid->has($d->id))->count() + $allCn->filter(fn ($m) => $paidCn->has($m->id))->count(),
+            ],
             'receipts' => $receipts,
             'modes' => self::MODES,
             'page_title' => __('messages.licences_regionales.title'),
@@ -123,12 +149,17 @@ class LicenceRegionaleController extends Controller
         $ligue = $this->ligue($request, Ligue::visibleTo($user)->get(['id', 'nom']));
         $data = $request->validate([
             'annee' => ['required', 'integer', 'min:2000', 'max:2100'],
-            'ids' => ['required', 'array', 'min:1'],
+            'ids' => ['required_without:cn_ids', 'array'],
             'ids.*' => ['integer'],
+            'cn_ids' => ['required_without:ids', 'array'],
+            'cn_ids.*' => ['integer'],
             'mode_paiement' => ['required', 'in:' . implode(',', self::MODES)],
             'date_paiement' => ['required', 'date'],
             'reference_paiement' => ['nullable', 'string', 'max:100'],
-        ], ['ids.required' => __('messages.licences_regionales.none_checked')]);
+        ], [
+            'ids.required_without' => __('messages.licences_regionales.none_checked'),
+            'cn_ids.required_without' => __('messages.licences_regionales.none_checked'),
+        ]);
 
         $annee = (int) $data['annee'];
         $montant = LicenceTarif::montantFor($ligue->id, $annee);
@@ -141,20 +172,30 @@ class LicenceRegionaleController extends Controller
             // ni le même numéro de reçu ni deux paiements pour le même disciple.
             Ligue::whereKey($ligue->id)->lockForUpdate()->first();
 
-            $disciples = Disciple::visibleTo($user)->whereNull('archived_at')
-                ->whereIn('id', $data['ids'])
+            $ids = $data['ids'] ?? [];
+            $cnIds = $data['cn_ids'] ?? [];
+            $disciples = empty($ids) ? collect() : Disciple::visibleTo($user)->whereNull('archived_at')
+                ->whereIn('id', $ids)
                 ->whereHas('salle', fn ($q) => $q->where('ligue_id', $ligue->id))
-                ->whereNotIn('id', LicencePaiement::paidDiscipleIds($ligue->id, $annee, $data['ids']))
+                ->whereNotIn('id', LicencePaiement::paidDiscipleIds($ligue->id, $annee, $ids))
                 ->with('salle:id,nom')->get();
-            if ($disciples->isEmpty()) {
+            $ceinturesNoires = empty($cnIds) ? collect() : $this->ceinturesNoires($user, $ligue)
+                ->whereIn('id', $cnIds)
+                ->whereNotIn('id', LicencePaiement::paidCeintureNoireIds($ligue->id, $annee, $cnIds))
+                ->with('salle:id,nom')->get();
+            if ($disciples->isEmpty() && $ceinturesNoires->isEmpty()) {
                 return null;
             }
 
             $reference = LicencePaiement::nextReference($ligue->id, $annee);
-            foreach ($disciples as $d) {
+            $people = $disciples->map(fn ($d) => ['disciple_id' => $d->id, 'ceinture_noire_id' => null, 'p' => $d])
+                ->concat($ceinturesNoires->map(fn ($m) => ['disciple_id' => null, 'ceinture_noire_id' => $m->id, 'p' => $m]));
+            foreach ($people as $row) {
+                $d = $row['p'];
                 LicencePaiement::create([
                     'reference' => $reference,
-                    'disciple_id' => $d->id,
+                    'disciple_id' => $row['disciple_id'],
+                    'ceinture_noire_id' => $row['ceinture_noire_id'],
                     'ligue_id' => $ligue->id,
                     'annee' => $annee,
                     'salle_id' => $d->salle_id,
@@ -167,7 +208,7 @@ class LicenceRegionaleController extends Controller
                 ]);
             }
             ActivityLog::log(action: 'create', subject: 'LicencePaiement', subjectId: null,
-                description: 'Reçu ' . $reference . ' : licence régionale ' . $annee . ' payée pour ' . $disciples->count() . ' disciple(s)');
+                description: 'Reçu ' . $reference . ' : licence régionale ' . $annee . ' payée pour ' . $disciples->count() . ' disciple(s) et ' . $ceinturesNoires->count() . ' ceinture(s) noire(s)');
 
             return $reference;
         });
@@ -194,9 +235,9 @@ class LicenceRegionaleController extends Controller
     public function receipt(Request $request, string $reference)
     {
         $paiements = LicencePaiement::visibleTo($request->user())->where('reference', $reference)
-            ->with(['disciple:id,prenom,nom,nom_complet,nmle', 'ligue.federation', 'createdBy:id,name'])
+            ->with(['disciple:id,prenom,nom,nom_complet,nmle', 'ceintureNoire:id,prenom,nom,nmle', 'ligue.federation', 'createdBy:id,name'])
             ->orderBy('salle_nom')->get()
-            ->sortBy(fn ($p) => [$p->salle_nom, $p->disciple?->prenom, $p->disciple?->nom])->values();
+            ->sortBy(fn ($p) => [$p->salle_nom, $p->personName()])->values();
         abort_if($paiements->isEmpty(), 404);
 
         $first = $paiements->first();
@@ -227,6 +268,14 @@ class LicenceRegionaleController extends Controller
             description: 'Reçu de licences régionales ' . $reference . ' annulé (' . $count . ' disciple(s))');
 
         return back()->with('success', __('messages.licences_regionales.cancelled', ['reference' => $reference, 'count' => $count]));
+    }
+
+    /** Ceintures noires du registre de la ligue (actives) : rattachées à la ligue ou à l'une de ses salles. */
+    private function ceinturesNoires($user, Ligue $ligue)
+    {
+        return CeintureNoireManuelle::visibleTo($user)->whereNull('archived_at')
+            ->where(fn ($q) => $q->where('ligue_id', $ligue->id)
+                ->orWhereHas('salle', fn ($s) => $s->where('ligue_id', $ligue->id)));
     }
 
     /** Ligue concernée : celle du compte ligue ; fédération et superadmin choisissent (?ligue=). */

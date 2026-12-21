@@ -78,7 +78,7 @@ class SelectionFiche
             default => ['selections', $p, 'photo'],
         };
         $path = $file->store($folder, 'public');
-        ImageOrientation::fix(Storage::disk('public')->path($path));
+        ImageOrientation::fixPhoto(Storage::disk('public')->path($path));
         $old = $owner->{$column};
         $owner->forceFill([$column => $path])->save();
         // L'ancienne photo de la fiche disciple ou de la sélection n'est plus utilisée.

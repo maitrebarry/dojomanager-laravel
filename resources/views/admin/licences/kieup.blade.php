@@ -43,6 +43,8 @@
             content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
             border-left: .35mm solid #9ca3af; z-index: 3;
         }
+        /* Ceinture noire (grade DAN) : carte blanche ; les disciples gardent la carte crème. */
+        .legacy-card.black-belt { background: #fff; }
 
         .panel { position: absolute; top: 3.5mm; bottom: 3.5mm; width: 86mm; }
         .panel-left { left: 4mm; }
@@ -123,11 +125,14 @@
     $logoSrc = file_exists($logoPath) ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath)) : null;
     // Grades du livret : liste historique en taekwondo ; ailleurs, les grades de couleur de la fédération.
     $legacyRows = ['9ème KIEUP','8ème KIEUP','7ème KIEUP','6ème KIEUP','5ème KIEUP','4ème KIEUP','3ème KIEUP','2ème KIEUP','1er KIEUP'];
+    // Ceinture noire : les dan à la place des kieup (niveau 1 = 1er Dan … 9 = 9e Dan).
+    $legacyDanRows = ['1er DAN','2ème DAN','3ème DAN','4ème DAN','5ème DAN','6ème DAN','7ème DAN','8ème DAN','9ème DAN'];
+    $isDan = fn ($c) => ($c['grade_type'] ?? 'KEUP') === 'DAN';
     // Chaque ligne : libellé, niveau (1 = 9e Kieup … 9 = 1er Kieup) et date d'obtention connue.
-    $gradeRowsFor = function ($c) use ($legacyRows) {
+    $gradeRowsFor = function ($c) use ($legacyRows, $legacyDanRows, $isDan) {
         $rows = collect($c['grade_rows'] ?? []);
         if ($c['discipline']['key'] === 'taekwondo') {
-            return collect($legacyRows)->map(fn ($label, $i) => [
+            return collect($isDan($c) ? $legacyDanRows : $legacyRows)->map(fn ($label, $i) => [
                 'label' => $label, 'niveau' => $i + 1, 'date' => $rows->firstWhere('niveau', $i + 1)['date'] ?? '',
             ])->all();
         }
@@ -161,7 +166,7 @@
         <section class="mockup-page" data-card-page data-title="Feuille {{ $loop->iteration }} · Recto" data-names="{{ $pair->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
             <div class="mockup-title">RECTO - Intérieur pliable, 2 licences par page</div>
             @foreach($pair as $c)
-                <div class="legacy-card">
+                <div class="legacy-card {{ $isDan($c) ? 'black-belt' : '' }}">
                     <div class="panel panel-left">
                         <div class="photo-box">
                             @if($c['photo'])<img src="{{ $c['photo'] }}" alt="Photo">@else Photo @endif
@@ -212,7 +217,7 @@
         <section class="mockup-page" data-card-page data-title="Feuille {{ $loop->iteration }} · Verso" data-names="{{ $pair->map(fn ($c) => $c['prenom'] . ' ' . mb_strtoupper($c['nom']))->implode(', ') }}">
             <div class="mockup-title">VERSO - Extérieur pliable, 2 licences par page</div>
             @foreach($pair as $c)
-                <div class="legacy-card">
+                <div class="legacy-card {{ $isDan($c) ? 'black-belt' : '' }}">
                     <div class="panel panel-left">
                         <div class="motto-box">
                             <h3>DEVISE</h3>

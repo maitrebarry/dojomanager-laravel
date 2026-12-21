@@ -136,6 +136,17 @@ class User extends Authenticatable
             && in_array(strtoupper((string) $this->fonction), UserRole::READ_ONLY_FUNCTIONS, true);
     }
 
+    /** Attribuer ou retirer la fonction « Président de la ligue » : fédération et superadmin seulement. */
+    public function canAssignLiguePresident(): bool
+    {
+        return $this->isSuperAdmin() || $this->roleValue() === UserRole::FEDERATION->value;
+    }
+
+    public function isLiguePresident(): bool
+    {
+        return $this->roleValue() === UserRole::LIGUE->value && strtoupper((string) $this->fonction) === 'PRESIDENT_LIGUE';
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role && $this->roleValue() === UserRole::SUPERADMIN->value;

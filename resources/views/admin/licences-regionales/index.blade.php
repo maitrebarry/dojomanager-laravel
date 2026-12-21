@@ -96,9 +96,9 @@
     </div>
 </form>
 
-@if($ids)
+@if($selected)
     <div class="alert alert-warning small d-flex align-items-center gap-2">
-        <i class="fas fa-id-card"></i> {{ __('messages.licences_regionales.selection', ['count' => $disciples->count()]) }}
+        <i class="fas fa-id-card"></i> {{ __('messages.licences_regionales.selection', ['count' => $disciples->count() + $ceinturesNoires->count()]) }}
         <a href="{{ route('admin.licences-regionales.index', $keep) }}" class="ms-auto">{{ __('messages.licences_regionales.selection_clear') }}</a>
     </div>
 @endif
@@ -111,7 +111,7 @@
     @if($salleId)<input type="hidden" name="salle" value="{{ $salleId }}">@endif
     <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-outline-secondary" id="checkUnpaid">{{ __('messages.licences_regionales.check_unpaid') }}</button>
-        <span class="small text-muted">{{ $disciples->count() }} {{ __('messages.licences_regionales.listed') }}</span>
+        <span class="small text-muted">{{ $disciples->count() + $ceinturesNoires->count() }} {{ __('messages.licences_regionales.listed') }}</span>
     </div>
     <div class="table-responsive" style="max-height: 60vh;">
         <table class="table table-sm table-hover align-middle mb-0">
@@ -152,8 +152,36 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-center text-muted py-5">{{ __('messages.licences_regionales.none') }}</td></tr>
+                    @if($ceinturesNoires->isEmpty())
+                        <tr><td colspan="5" class="text-center text-muted py-5">{{ __('messages.licences_regionales.none') }}</td></tr>
+                    @endif
                 @endforelse
+                {{-- Ceintures noires du registre (sans fiche disciple) : même licence, même tarif --}}
+                @foreach($ceinturesNoires as $m)
+                    @php $payments = $paidCn->get($m->id); @endphp
+                    <tr class="{{ $payments ? 'table-success' : '' }}">
+                        <td>@unless($payments)<input type="checkbox" name="cn_ids[]" value="{{ $m->id }}" class="form-check-input js-pay" @checked($cnIds && in_array($m->id, $cnIds, true))>@endunless</td>
+                        <td>
+                            <span class="fw-semibold">{{ $m->prenom }} {{ mb_strtoupper($m->nom) }}</span>
+                            @if($m->nmle)<small class="text-muted">· {{ $m->nmle }}</small>@endif
+                            @if($m->date_naissance)<small class="text-muted">· {{ $m->date_naissance->format('d/m/Y') }}</small>@endif
+                            <span class="badge text-bg-dark">{{ __('messages.licences_regionales.black_belt_register') }}</span>
+                        </td>
+                        <td>{{ $m->salle?->nom ?? '-' }}</td>
+                        <td class="small">{{ $m->grade?->nom_grade ?? '-' }}</td>
+                        <td class="small">
+                            @if($payments)
+                                @foreach($payments as $p)
+                                    <span class="badge text-bg-success">{{ __('messages.licences_regionales.paid_on', ['date' => $p->date_paiement->format('d/m/Y')]) }}</span>
+                                    <a href="{{ route('admin.licences-regionales.receipt', $p->reference) }}" target="_blank" class="text-decoration-none">{{ $p->reference }}</a>
+                                @endforeach
+                                @if($payments->count() > 1)<span class="badge text-bg-danger">{{ __('messages.licences_regionales.paid_twice') }}</span>@endif
+                            @else
+                                <span class="badge text-bg-secondary">{{ __('messages.licences_regionales.status_unpaid_one') }}</span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
             </tbody>
         </table>
     </div>

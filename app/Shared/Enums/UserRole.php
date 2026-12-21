@@ -189,7 +189,8 @@ enum UserRole: string
         }
 
         if ($role === self::LIGUE->value) {
-            return $targetRole === self::LIGUE->value ? $ligueFunctions : [];
+            // Le président de la ligue est désigné par la fédération (ou le superadmin).
+            return $targetRole === self::LIGUE->value ? array_values(array_diff($ligueFunctions, ['PRESIDENT_LIGUE'])) : [];
         }
 
         return [];

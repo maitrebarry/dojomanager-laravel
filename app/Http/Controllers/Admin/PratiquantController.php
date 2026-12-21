@@ -152,7 +152,7 @@ class PratiquantController extends Controller
             Storage::disk('public')->delete($disciple->photo);
         }
         $path = $request->file('photo')->store('disciples', 'public');
-        ImageOrientation::fix(Storage::disk('public')->path($path));
+        ImageOrientation::fixPhoto(Storage::disk('public')->path($path));
         $disciple->update(['photo' => $path]);
 
         ActivityLog::log(action: 'update', subject: 'Disciple', subjectId: $disciple->id,
@@ -210,7 +210,7 @@ class PratiquantController extends Controller
             Storage::disk('public')->delete($user->avatar);
         }
         $path = $request->file('photo')->store('users/avatars', 'public');
-        ImageOrientation::fix(Storage::disk('public')->path($path));
+        ImageOrientation::fixPhoto(Storage::disk('public')->path($path));
         $user->forceFill(['avatar' => $path])->save();
 
         ActivityLog::log(action: 'update', subject: 'User', subjectId: $user->id,

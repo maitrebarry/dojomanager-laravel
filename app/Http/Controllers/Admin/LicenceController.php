@@ -86,8 +86,15 @@ class LicenceController extends Controller
         $others = collect()
             ->concat(empty($userIds) ? [] : User::visibleTo($user)->whereIn('id', $userIds)->get(['id', 'name'])
                 ->map(fn ($u) => ['kind' => 'user', 'id' => $u->id, 'name' => $u->name]))
-            ->concat(empty($manuelleIds) ? [] : CeintureNoireManuelle::visibleTo($user)->whereIn('id', $manuelleIds)->get()
-                ->map(fn ($m) => ['kind' => 'manuelle', 'id' => $m->id, 'name' => trim($m->prenom . ' ' . $m->nom)]));
+            ->concat(empty($manuelleIds) ? [] : (function () use ($user, $manuelleIds, $role, $ligueId) {
+                $list = CeintureNoireManuelle::visibleTo($user)->whereIn('id', $manuelleIds)->get();
+                // Licence régionale : la ceinture noire du registre la paie aussi.
+                $paidCn = ($role === 'ligue' && $ligueId)
+                    ? array_flip(LicencePaiement::paidCeintureNoireIds((int) $ligueId, now()->year, $list->pluck('id')->all())) : null;
+
+                return $list->map(fn ($m) => ['kind' => 'manuelle', 'id' => $m->id, 'name' => trim($m->prenom . ' ' . $m->nom),
+                    'paid' => $paidCn === null ? null : isset($paidCn[$m->id])]);
+            })());
 
         return view('admin.licences.atelier', [
             'isSalle' => $isSalle,
@@ -146,7 +153,7 @@ class LicenceController extends Controller
         $disciples = empty($ids) ? collect() : Disciple::query()
             ->visibleTo($request->user())
             ->whereIn('id', $ids)
-            ->with(['grade:id,nom_grade,niveau', 'salle.ligue.federation', 'salle.maitre', 'salle.maitreUser.grade', 'gradeHistoriques.grade'])
+            ->with(['grade:id,nom_grade,niveau,type_grade', 'salle.ligue.federation', 'salle.maitre', 'salle.maitreUser.grade', 'gradeHistoriques.grade'])
             ->get();
 
         // Maîtres / responsables de ligue / fédération sélectionnés depuis l'onglet
@@ -155,14 +162,14 @@ class LicenceController extends Controller
             ->visibleTo($request->user())
             ->whereIn('id', $userIds)
             ->whereIn('role', User::TENANT_ROLES)
-            ->with(['grade:id,nom_grade,niveau', 'federation', 'ligue', 'salle.ligue.federation'])
+            ->with(['grade:id,nom_grade,niveau,type_grade', 'federation', 'ligue', 'salle.ligue.federation'])
             ->get();
 
         // Ceintures noires saisies manuellement (ni Disciple ni compte Utilisateur).
         $manuelles = empty($manuelleIds) ? collect() : CeintureNoireManuelle::query()
             ->visibleTo($request->user())
             ->whereIn('id', $manuelleIds)
-            ->with(['grade:id,nom_grade,niveau', 'federation', 'ligue', 'salle.ligue.federation'])
+            ->with(['grade:id,nom_grade,niveau,type_grade', 'federation', 'ligue', 'salle.ligue.federation'])
             ->get();
 
         abort_if($disciples->isEmpty() && $gestionnaires->isEmpty() && $manuelles->isEmpty(), 404, __('messages.licences.none_selected'));
@@ -170,15 +177,20 @@ class LicenceController extends Controller
         $meta = $request->user()->licenceMeta();
         $role = strtolower((string) ($request->user()->role->value ?? $request->user()->role));
 
-        // Licence régionale : seulement les disciples dont la licence de l'année est payée à la ligue.
+        // Licence régionale : seulement les disciples et les ceintures noires du registre dont la
+        // licence de l'année est payée à la ligue.
         $unpaid = collect();
+        $unpaidCn = collect();
         $ligueId = $request->user()->scopeContext()['ligue_id'] ?? null;
-        if ($role === 'ligue' && $ligueId && $disciples->isNotEmpty()) {
+        if ($role === 'ligue' && $ligueId && ($disciples->isNotEmpty() || $manuelles->isNotEmpty())) {
             $paidIds = array_flip(LicencePaiement::paidDiscipleIds((int) $ligueId, now()->year, $disciples->pluck('id')->all()));
             [$disciples, $unpaid] = $disciples->partition(fn (Disciple $d) => isset($paidIds[$d->id]));
+            $paidCn = array_flip(LicencePaiement::paidCeintureNoireIds((int) $ligueId, now()->year, $manuelles->pluck('id')->all()));
+            [$manuelles, $unpaidCn] = $manuelles->partition(fn (CeintureNoireManuelle $m) => isset($paidCn[$m->id]));
             if ($disciples->isEmpty() && $gestionnaires->isEmpty() && $manuelles->isEmpty()) {
-                return redirect()->route('admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')])
-                    ->with('error', __('messages.licences_regionales.unpaid_blocked', ['count' => $unpaid->count(), 'annee' => now()->year]));
+                return redirect()->route('admin.licences-regionales.index', array_filter([
+                    'ids' => $unpaid->pluck('id')->implode(','), 'cn_ids' => $unpaidCn->pluck('id')->implode(','),
+                ]))->with('error', __('messages.licences_regionales.unpaid_blocked', ['count' => $unpaid->count() + $unpaidCn->count(), 'annee' => now()->year]));
             }
         }
         // Carte de la salle : si la salle a fixé un tarif cette année, seules les cartes payées s'impriment.
@@ -212,8 +224,10 @@ class LicenceController extends Controller
             // Signature de repli (celle de l'émetteur connecté).
             'signature' => ImageCarte::fromDataUri($issuerSignature?->signature_data),
             // Disciples écartés faute de licence régionale payée (bandeau, non imprimé).
-            'unpaid' => $unpaid->map(fn (Disciple $d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->sort()->values(),
-            'unpaidPayUrl' => $unpaid->isEmpty() ? null : route($role === 'maitre' ? 'admin.cartes-salle.index' : 'admin.licences-regionales.index', ['ids' => $unpaid->pluck('id')->implode(',')]),
+            'unpaid' => $unpaid->concat($unpaidCn)->map(fn ($d) => trim($d->prenom . ' ' . mb_strtoupper($d->nom)))->sort()->values(),
+            'unpaidPayUrl' => $unpaid->isEmpty() && $unpaidCn->isEmpty() ? null : route($role === 'maitre' ? 'admin.cartes-salle.index' : 'admin.licences-regionales.index', array_filter([
+                'ids' => $unpaid->pluck('id')->implode(','), 'cn_ids' => $unpaidCn->pluck('id')->implode(','),
+            ])),
         ];
 
         // Maître → planche de cartes ; ligue / fédération / superadmin → maquette Kieup.
@@ -386,38 +400,87 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-            'grade_rows' => $this->gradeRows($d, $federation, ImageCarte::fromDataUri($signature?->signature_data), $signerName, $signerGrade),
-        ], $role, $ligue, $d->grade?->niveau);
+            'grade_rows' => $this->gradeRows($d, $federation, $this->danFor($role, $d->grade), null, ImageCarte::fromDataUri($signature?->signature_data), $signerName, $signerGrade),
+        ] + $this->gradeKind($this->danFor($role, $d->grade)), $role, $ligue, $this->gradeRank($d->grade, $federation, $role));
     }
 
     /**
-     * Lignes du tableau des grades (verso de la carte planche) : grades KEUP de la
-     * fédération, dans l'ordre (niveau croissant), avec la date d'obtention et la
-     * signature/nom/grade du maître dès qu'un DiscipleGradeHistorique existe.
+     * Lignes du tableau des grades (verso) : les grades de la fédération du même type que
+     * celui du titulaire, dans l'ordre (niveau croissant). Un disciple en kieup a les KEUP ;
+     * une ceinture noire (grade DAN) a les DAN, numérotés 1 (1er dan), 2… La date
+     * d'obtention et la signature/nom/grade du maître viennent de l'historique des grades ;
+     * à défaut, la date d'obtention connue du grade actuel ($holderDate) est reprise.
      */
-    private function gradeRows(?Disciple $d, $federation, ?string $signatureData = null, string $signerName = '', string $signerGrade = ''): array
+    private function gradeRows(?Disciple $d, $federation, ?Grade $holderGrade = null, ?string $holderDate = null, ?string $signatureData = null, string $signerName = '', string $signerGrade = ''): array
     {
-        $keupGrades = $federation
-            ? Grade::where('federation_id', $federation->id)
-                ->where('type_grade', 'KEUP')
-                ->orderBy('niveau')
-                ->get(['id', 'nom_grade', 'niveau'])
-            : collect();
-
+        $isDan = $this->isDan($holderGrade);
+        $grades = $this->federationGrades($federation, $isDan ? 'DAN' : 'KEUP');
         $historyByGrade = $d ? $d->gradeHistoriques->keyBy('grade_id') : collect();
 
-        return $keupGrades->map(function (Grade $grade) use ($historyByGrade, $signatureData, $signerName, $signerGrade) {
+        return $grades->values()->map(function (Grade $grade, int $i) use ($isDan, $holderGrade, $holderDate, $historyByGrade, $signatureData, $signerName, $signerGrade) {
             $entry = $historyByGrade->get($grade->id);
+            $date = $entry?->date_obtention ? $entry->date_obtention->format('d/m/Y')
+                : ($holderDate && $holderGrade && $grade->id === $holderGrade->id ? $holderDate : '');
 
             return [
                 'label' => $grade->nom_grade,
-                'niveau' => (int) $grade->niveau,
-                'date' => $entry?->date_obtention ? $entry->date_obtention->format('d/m/Y') : '',
+                'niveau' => $isDan ? $i + 1 : (int) $grade->niveau,
+                'date' => $date,
                 'signature' => $entry ? $signatureData : null,
                 'signer_name' => $entry ? $signerName : '',
                 'signer_grade' => $entry ? $signerGrade : '',
             ];
         })->all();
+    }
+
+    /** Grades de la fédération (KEUP ou DAN), par niveau croissant, lus une fois par requête. */
+    private array $gradesCache = [];
+
+    private function federationGrades($federation, string $type)
+    {
+        if (!$federation) {
+            return collect();
+        }
+
+        return $this->gradesCache[$federation->id . $type] ??= Grade::where('federation_id', $federation->id)
+            ->where('type_grade', $type)->orderBy('niveau')->get(['id', 'nom_grade', 'niveau']);
+    }
+
+    private function isDan(?Grade $grade): bool
+    {
+        return $grade && strtoupper((string) $grade->type_grade) === 'DAN';
+    }
+
+    /**
+     * Rang du titulaire sur le tableau du verso : son niveau en kieup ; en dan, sa place
+     * parmi les DAN de la fédération (1 = 1er dan). La signature du DTN va jusqu'à ce rang.
+     */
+    private function gradeRank(?Grade $grade, $federation, string $role): ?int
+    {
+        if (!$grade) {
+            return null;
+        }
+        if (!$this->isDan($this->danFor($role, $grade))) {
+            return $grade->niveau !== null ? (int) $grade->niveau : null;
+        }
+        $index = $this->federationGrades($federation, 'DAN')->search(fn ($g) => $g->id === $grade->id);
+
+        return $index === false ? null : $index + 1;
+    }
+
+    /**
+     * Grade qui décide du verso en dan : seulement sur la licence régionale / fédérale
+     * (carte Kieup). La carte de la salle (maître) garde toujours le tableau des kieup.
+     */
+    private function danFor(string $role, ?Grade $grade): ?Grade
+    {
+        return $role === 'maitre' ? null : $grade;
+    }
+
+    /** Carte d'une ceinture noire (grade DAN) : verso en dan, carte blanche. */
+    private function gradeKind(?Grade $grade): array
+    {
+        return ['grade_type' => $this->isDan($grade) ? 'DAN' : 'KEUP'];
     }
 
     /**
@@ -485,8 +548,8 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-            'grade_rows' => $this->gradeRows(null, $federation),
-        ], $role, $ligue, $u->grade?->niveau);
+            'grade_rows' => $this->gradeRows(null, $federation, $this->danFor($role, $u->grade)),
+        ] + $this->gradeKind($this->danFor($role, $u->grade)), $role, $ligue, $this->gradeRank($u->grade, $federation, $role));
     }
 
     /** Prépare les données d'une carte pour une ceinture noire saisie manuellement. */
@@ -525,8 +588,8 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-            'grade_rows' => $this->gradeRows(null, $federation),
-        ], $role, $ligue, $m->grade?->niveau);
+            'grade_rows' => $this->gradeRows(null, $federation, $this->danFor($role, $m->grade), $m->date_obtention_grade?->format('d/m/Y')),
+        ] + $this->gradeKind($this->danFor($role, $m->grade)), $role, $ligue, $this->gradeRank($m->grade, $federation, $role));
     }
 
     /** Images de la ligue (signature du président, cachet, signature du DTN), une lecture par ligue. */

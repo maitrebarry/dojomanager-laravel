@@ -57,8 +57,8 @@
             @endif
             <tr>
                 <td>{{ ++$i }}</td>
-                <td>{{ $p->disciple ? trim($p->disciple->prenom . ' ' . mb_strtoupper($p->disciple->nom)) : '-' }}</td>
-                <td>{{ $p->disciple?->nmle ?: '-' }}</td>
+                <td>{{ $p->personName() }}</td>
+                <td>{{ $p->personNmle() ?: '-' }}</td>
                 <td class="num">{{ $fmt($p->montant) }} FCFA</td>
             </tr>
         @endforeach

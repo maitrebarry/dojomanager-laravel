@@ -81,7 +81,7 @@ class DiscipleController extends Controller
 
         if ($request->hasFile('photo')) {
             $data['photo'] = $request->file('photo')->store('disciples', 'public');
-            ImageOrientation::fix(Storage::disk('public')->path($data['photo']));
+            ImageOrientation::fixPhoto(Storage::disk('public')->path($data['photo']));
         }
 
         $disciple = Disciple::create($data);
@@ -133,7 +133,7 @@ class DiscipleController extends Controller
                 Storage::disk('public')->delete($disciple->photo);
             }
             $data['photo'] = $request->file('photo')->store('disciples', 'public');
-            ImageOrientation::fix(Storage::disk('public')->path($data['photo']));
+            ImageOrientation::fixPhoto(Storage::disk('public')->path($data['photo']));
         }
 
         // Grade : fiche verrouillée (licence payée) → seulement par demande à la ligue.

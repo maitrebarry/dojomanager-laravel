@@ -68,6 +68,7 @@ class UserService
         if (isset($data['role']) && $data['role'] === 'superadmin' && (!auth()->check() || !auth()->user()->isSuperAdmin())) {
             throw ValidationException::withMessages(['role' => ['Vous n\'êtes pas autorisé à attribuer le rôle Super Administrateur.']]);
         }
+        $this->guardLiguePresidency($data);
 
         // Lors de la création, forcer l'utilisateur comme actif
         $data['is_active'] = true;
@@ -100,6 +101,7 @@ class UserService
         if (isset($data['role']) && $data['role'] === 'superadmin' && (!auth()->check() || !auth()->user()->isSuperAdmin())) {
             throw ValidationException::withMessages(['role' => ['Vous n\'êtes pas autorisé à attribuer le rôle Super Administrateur.']]);
         }
+        $this->guardLiguePresidency($data, $user);
 
         $data = $this->syncActiveFlagWithStatus($data);
 
@@ -344,6 +346,28 @@ class UserService
                 'new_permissions' => $permissionIds,
             ]
         );
+    }
+
+    /**
+     * La fonction « Président de la ligue » ne se donne ni ne se retire que par la fédération ou
+     * le superadmin. Un compte de ligue ou de salle ne peut pas non plus créer un compte
+     * fédération, qui lui permettrait de contourner cette règle.
+     */
+    private function guardLiguePresidency(array $data, ?User $target = null): void
+    {
+        $actor = auth()->user();
+        if (!$actor || $actor->canAssignLiguePresident()) {
+            return;
+        }
+        $actorRole = $actor->role instanceof UserRole ? $actor->role->value : (string) $actor->role;
+        if (($data['role'] ?? null) === UserRole::FEDERATION->value && in_array($actorRole, [UserRole::LIGUE->value, UserRole::MAITRE->value], true)) {
+            throw ValidationException::withMessages(['role' => ['Vous ne pouvez attribuer que les rôles autorisés par votre niveau.']]);
+        }
+        $was = (bool) $target?->isLiguePresident();
+        $becomes = array_key_exists('fonction', $data) ? strtoupper((string) $data['fonction']) === 'PRESIDENT_LIGUE' : $was;
+        if ($was !== $becomes) {
+            throw ValidationException::withMessages(['fonction' => [__('messages.bureau_ligue.president_reserved')]]);
+        }
     }
 
     /**

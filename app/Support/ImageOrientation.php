@@ -9,10 +9,23 @@ namespace App\Support;
  * ignorent cette métadonnée et affichent l'image de travers — on corrige donc une
  * bonne fois pour toutes les pixels eux-mêmes à l'upload, peu importe où la photo est
  * affichée ensuite.
+ *
+ * Photo d'une personne (fixPhoto) : au passage, une photo trop grande (plus de MAX
+ * pixels de côté, fréquent avec une tablette) est réduite ; elle prend moins de place
+ * et les cartes se génèrent plus vite. Les autres images (fond de carte…) gardent leur
+ * taille.
  */
 class ImageOrientation
 {
-    public static function fix(string $absolutePath): void
+    public const MAX = 1600;
+
+    /** Photo d'une personne : redressée et réduite à MAX pixels de côté au plus. */
+    public static function fixPhoto(string $absolutePath): void
+    {
+        self::fix($absolutePath, self::MAX);
+    }
+
+    public static function fix(string $absolutePath, ?int $max = null): void
     {
         if (!function_exists('exif_read_data') || !function_exists('imagerotate')) {
             return;
@@ -28,8 +41,11 @@ class ImageOrientation
         try {
             $exif = @exif_read_data($absolutePath);
             $orientation = $exif['Orientation'] ?? 1;
+            $rotate = in_array($orientation, [3, 6, 8], true);
+            [$width, $height] = @getimagesize($absolutePath) ?: [0, 0];
+            $tooBig = $max !== null && max($width, $height) > $max;
 
-            if (!in_array($orientation, [3, 6, 8], true)) {
+            if (!$rotate && !$tooBig) {
                 return;
             }
 
@@ -38,17 +54,29 @@ class ImageOrientation
                 return;
             }
 
-            $angle = match ($orientation) {
-                3 => 180,
-                6 => -90,
-                8 => 90,
-                default => 0,
-            };
+            if ($tooBig) {
+                $ratio = $max / max($width, $height);
+                $scaled = imagescale($image, max(1, (int) round($width * $ratio)), max(1, (int) round($height * $ratio)));
+                if ($scaled) {
+                    imagedestroy($image);
+                    $image = $scaled;
+                }
+            }
 
-            $rotated = imagerotate($image, $angle, 0);
-            imagejpeg($rotated, $absolutePath, 90);
+            if ($rotate) {
+                $angle = match ($orientation) {
+                    3 => 180,
+                    6 => -90,
+                    8 => 90,
+                    default => 0,
+                };
+                $rotated = imagerotate($image, $angle, 0);
+                imagedestroy($image);
+                $image = $rotated;
+            }
+
+            imagejpeg($image, $absolutePath, 85);
             imagedestroy($image);
-            imagedestroy($rotated);
         } catch (\Throwable) {
             // Une photo mal formée ne doit jamais empêcher l'enregistrement du disciple.
         }

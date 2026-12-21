@@ -45,7 +45,8 @@ class BureauLigueController extends Controller
             'ligue' => $ligue,
             'members' => $members,
             'fonctions' => UserRole::LIGUE_BUREAU,
-            'available' => array_values(array_diff(UserRole::LIGUE_BUREAU, $taken)),
+            'available' => array_values(array_diff(UserRole::LIGUE_BUREAU, $taken, $user->canAssignLiguePresident() ? [] : ['PRESIDENT_LIGUE'])),
+            'canAssignPresident' => $user->canAssignLiguePresident(),
             'grades' => Grade::where('type_grade', 'DAN')->when($ligue?->federation_id, fn ($q, $id) => $q->where('federation_id', $id))
                 ->orderBy('niveau')->get(['id', 'nom_grade']),
             'canManage' => $this->canManage($user),
@@ -65,6 +66,7 @@ class BureauLigueController extends Controller
             'fonction' => ['required', Rule::in(UserRole::LIGUE_BUREAU)],
             'grade_id' => ['nullable', 'exists:grades,id'],
         ], ['phone.unique' => __('messages.bureau_ligue.phone_taken')]);
+        $this->guardPresident($request, $data['fonction'] === 'PRESIDENT_LIGUE');
 
         $holder = User::where('role', UserRole::LIGUE->value)->where('ligue_id', $ligue->id)
             ->where('status', 'active')->where('fonction', $data['fonction'])->first();
@@ -100,9 +102,10 @@ class BureauLigueController extends Controller
     {
         abort_unless($this->canManage($request->user()), 403);
         abort_unless(($user->role->value ?? $user->role) === UserRole::LIGUE->value
-            && User::visibleTo($request->user())->whereKey($user->id)->exists(), 403);
+            && Ligue::visibleTo($request->user())->whereKey($user->ligue_id)->exists(), 403);
         $data = $request->validate(['fonction' => ['nullable', Rule::in(UserRole::LIGUE_BUREAU)]]);
         $fonction = $data['fonction'] ?? null;
+        $this->guardPresident($request, ($fonction === 'PRESIDENT_LIGUE') !== $user->isLiguePresident());
 
         if ($fonction && ($holder = User::where('role', UserRole::LIGUE->value)->where('ligue_id', $user->ligue_id)
             ->where('status', 'active')->where('fonction', $fonction)->whereKeyNot($user->id)->first())) {
@@ -127,8 +130,9 @@ class BureauLigueController extends Controller
     {
         abort_unless($this->canManage($request->user()), 403);
         abort_unless(($user->role->value ?? $user->role) === UserRole::LIGUE->value
-            && User::visibleTo($request->user())->whereKey($user->id)->exists(), 403);
+            && Ligue::visibleTo($request->user())->whereKey($user->ligue_id)->exists(), 403);
         abort_if($user->id === $request->user()->id, 422, __('messages.bureau_ligue.not_self'));
+        $this->guardPresident($request, $user->isLiguePresident());
 
         $user->update(['status' => 'inactive', 'is_active' => false]);
         ActivityLog::log(action: 'update', subject: 'User', subjectId: $user->id,
@@ -144,6 +148,14 @@ class BureauLigueController extends Controller
         $id = $request->integer('ligue') ?: ($ligues->count() === 1 ? $ligues->first()->id : null);
 
         return [$ligues, $id ? $ligues->firstWhere('id', $id) : null];
+    }
+
+    /** Le président de la ligue est désigné, remplacé ou retiré par la fédération ou le superadmin. */
+    private function guardPresident(Request $request, bool $touchesPresident): void
+    {
+        if ($touchesPresident && !$request->user()->canAssignLiguePresident()) {
+            throw ValidationException::withMessages(['fonction' => __('messages.bureau_ligue.president_reserved')]);
+        }
     }
 
     private function canManage(User $user): bool

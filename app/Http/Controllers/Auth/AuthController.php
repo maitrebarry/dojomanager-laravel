@@ -270,7 +270,7 @@ class AuthController extends Controller
             }
             $filename = 'avatar_' . time() . '_' . uniqid() . '.' . $request->file('avatar')->getClientOriginalExtension();
             $data['avatar'] = $request->file('avatar')->storeAs('users/avatars', $filename, 'public');
-            ImageOrientation::fix(Storage::disk('public')->path($data['avatar']));
+            ImageOrientation::fixPhoto(Storage::disk('public')->path($data['avatar']));
         }
 
         $user->update($data);
