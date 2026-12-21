@@ -166,6 +166,8 @@ Route::middleware('auth')->group(function () {
         Route::get('pratiquants/doublons', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'index'])->name('pratiquants.doublons');
         Route::post('pratiquants/doublons/fusion', [\App\Http\Controllers\Admin\DiscipleDoublonController::class, 'merge'])->name('pratiquants.doublons.merge');
         Route::get('pratiquants/photos', [\App\Http\Controllers\Admin\PratiquantController::class, 'photos'])->name('pratiquants.photos');
+        // Miniature d'une photo (vignettes des listes), fabriquée une fois puis gardée.
+        Route::get('miniature', \App\Http\Controllers\Admin\MiniatureController::class)->name('miniature');
         Route::post('pratiquants/responsables/{user}/photo', [\App\Http\Controllers\Admin\PratiquantController::class, 'storeResponsablePhoto'])->name('pratiquants.responsable.photo');
         Route::post('pratiquants/{disciple}/photo', [\App\Http\Controllers\Admin\PratiquantController::class, 'storePhoto'])->name('pratiquants.photo');
         Route::patch('disciples/{disciple}/archive', [DiscipleController::class, 'archive'])->name('disciples.archive');

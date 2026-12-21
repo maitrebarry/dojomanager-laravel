@@ -142,9 +142,10 @@
     $missCounts = $missAll->flatten()->countBy();
     $missOrder = ['photo', 'naissance', 'sexe', 'grade', 'licence', 'telephone', 'club', 'poids', 'fiche'];
     $thumb = function ($p) {
-        $url = \App\Support\SelectionFiche::photoUrl($p);
+        // Miniature (quelques Ko) au lieu de la photo d'origine (souvent plusieurs Mo).
+        $url = \App\Support\Miniature::url(\App\Support\SelectionFiche::photoPath($p));
         return $url
-            ? '<img src="' . e($url) . '" alt="" class="rounded-circle border flex-shrink-0" style="width:38px;height:38px;object-fit:cover;">'
+            ? '<img src="' . e($url) . '" alt="" loading="lazy" decoding="async" class="rounded-circle border flex-shrink-0" style="width:38px;height:38px;object-fit:cover;">'
             : '<span class="rounded-circle border border-danger-subtle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:38px;height:38px;"><i class="fas fa-camera"></i></span>';
     };
 @endphp

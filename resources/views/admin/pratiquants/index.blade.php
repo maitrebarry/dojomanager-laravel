@@ -149,7 +149,7 @@
                         <td><input type="checkbox" class="form-check-input js-pick" value="{{ $d->id }}" data-paid="{{ isset($paidIds[$d->id]) ? 1 : 0 }}"></td>
                         <td>
                             @if($d->photo_url)
-                                <img src="{{ $d->photo_url }}" alt="" class="rounded" style="width: 36px; height: 42px; object-fit: cover;">
+                                <img src="{{ \App\Support\Miniature::url($d->photo) }}" alt="" loading="lazy" decoding="async" class="rounded" style="width: 36px; height: 42px; object-fit: cover;">
                             @else
                                 <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-danger" style="width: 36px; height: 42px;" title="{{ __('messages.pratiquants.photo_without') }}"><i class="fas fa-camera"></i></span>
                             @endif
