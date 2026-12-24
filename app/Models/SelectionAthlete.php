@@ -23,12 +23,13 @@ class SelectionAthlete extends Model
     protected $fillable = [
         'selection_id', 'disciple_id', 'user_id', 'ceinture_noire_id', 'source', 'epreuve', 'forme_type', 'equipe', 'source_competition_id', 'source_athlete_id',
         'resultat', 'victoires', 'resultat_libelle', 'prenom', 'nom', 'sexe', 'date_naissance',
-        'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id',
+        'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'date_obtention_grade',
         'numero_licence', 'telephone', 'photo', 'statut', 'observations',
     ];
 
     protected $casts = [
         'date_naissance' => 'date',
+        'date_obtention_grade' => 'date',
         'poids' => 'decimal:3',
     ];
 

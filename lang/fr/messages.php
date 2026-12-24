@@ -2050,6 +2050,7 @@ return [
         'sexe_F' => 'Féminin',
         'date_naissance' => 'Date de naissance',
         'lieu_naissance' => 'Lieu de naissance',
+        'date_obtention_grade' => 'Date d\'obtention du grade',
         'poids' => 'Poids (kg)',
         'groupe' => 'Catégorie d\'âge',
         'categorie' => 'Catégorie de poids',

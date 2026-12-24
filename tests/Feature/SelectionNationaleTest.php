@@ -259,6 +259,14 @@ class SelectionNationaleTest extends TestCase
         $this->assertSame(['70112233', '2004-03-02'], [$fiche->telephone, $fiche->date_naissance->toDateString()]);
         $this->assertNull($awa->fresh()->photo);
 
+        // Date d'obtention du grade saisie dans la sélection : sur la fiche et dans l'historique.
+        $dan1 = \App\Models\Grade::create(['nom_grade' => '1er DAN', 'ceinture' => 'Noire', 'niveau' => 11, 'type_grade' => 'DAN', 'federation_id' => $this->ligue->federation_id]);
+        $this->awa->update(['grade_id' => $dan1->id, 'date_obtention_grade' => null]);
+        $this->put(route('admin.selections.athletes.update', [$selection, $awa]), $base + ['grade_id' => $dan1->id, 'date_obtention_grade' => '2025-12-13'])->assertSessionHas('success');
+        $this->assertSame('2025-12-13', $this->awa->fresh()->date_obtention_grade->toDateString());
+        $this->assertTrue($this->awa->gradeHistoriques()->where('grade_id', $dan1->id)->whereDate('date_obtention', '2025-12-13')->exists());
+        $this->get(route('admin.selections.show', $selection))->assertOk()->assertSee('name="date_obtention_grade"', false);
+
         // Disciple en attente dans « SANS SALLE » : rejoint la salle choisie dans la sélection.
         $k = $selection->athletes()->create(['epreuve' => 'combat', 'disciple_id' => $koro->id, 'prenom' => 'Koro', 'nom' => 'DIARRA', 'sexe' => 'F', 'statut' => 'titulaire', 'source' => 'manuel']);
         $this->put(route('admin.selections.athletes.update', [$selection, $k]), ['prenom' => 'Koro', 'nom' => 'DIARRA'] + $base)->assertSessionHas('success');

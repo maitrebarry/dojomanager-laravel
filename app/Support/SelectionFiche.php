@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Disciple;
+use App\Models\DiscipleGradeHistorique;
 use App\Models\SelectionAthlete;
 use App\Models\SelectionDelegue;
 use App\Models\Salle;
@@ -119,14 +121,39 @@ class SelectionFiche
                 }
             }
             $fill($d, $map);
+            if ($p instanceof SelectionAthlete) {
+                self::syncGradeDate($p, $d);
+            }
         } elseif ($p instanceof SelectionAthlete && ($cn = $p->ceintureNoire)) {
             $fill($cn, ['sexe' => 'sexe', 'telephone' => 'telephone', 'date_naissance' => 'date_naissance', 'date_lieu_naissance' => 'lieu_naissance']);
+            self::syncGradeDate($p, $cn);
         } elseif ($u = $p->user) {
             $map = ['phone' => 'telephone', 'grade_id' => 'grade_id'];
             if ($p instanceof SelectionAthlete) {
                 $map += ['date_naissance' => 'date_naissance', 'date_lieu_naissance' => 'lieu_naissance'];
             }
             $fill($u, $map);
+        }
+    }
+
+    /**
+     * Date d'obtention du grade saisie dans la sélection (le champ montre celle de la fiche) :
+     * reportée sur la fiche quand c'est son grade actuel, et dans l'historique des grades du
+     * disciple — c'est elle que la carte de licence imprime.
+     */
+    private static function syncGradeDate(SelectionAthlete $p, $fiche): void
+    {
+        if (! $p->date_obtention_grade || ! $p->grade_id || (int) $fiche->grade_id !== (int) $p->grade_id) {
+            return;
+        }
+        if (! $fiche->date_obtention_grade || ! $fiche->date_obtention_grade->isSameDay($p->date_obtention_grade)) {
+            $fiche->forceFill(['date_obtention_grade' => $p->date_obtention_grade])->save();
+        }
+        if ($fiche instanceof Disciple) {
+            DiscipleGradeHistorique::updateOrCreate(
+                ['disciple_id' => $fiche->id, 'grade_id' => $p->grade_id],
+                ['date_obtention' => $p->date_obtention_grade]
+            );
         }
     }
 }

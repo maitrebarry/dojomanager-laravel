@@ -100,7 +100,7 @@ class SelectionNationaleController extends Controller
         $candidates = $this->canEdit($selection, $user) ? $this->athleteCandidates($selection) : collect();
         $completed = $this->completeFromKnown($selection, $candidates);
         $selection->load(['ligue', 'competition', 'athletes.salle', 'athletes.grade', 'athletes.sourceCompetition',
-            'athletes.disciple:id,photo', 'athletes.user:id,avatar', 'athletes.ceintureNoire:id,photo_path',
+            'athletes.disciple:id,photo,date_obtention_grade', 'athletes.user:id,avatar', 'athletes.ceintureNoire:id,photo_path,date_obtention_grade',
             'delegues.grade', 'delegues.disciple:id,photo', 'delegues.user:id,avatar']);
         $profile = Discipline::forFederation($selection->federation);
 
@@ -956,6 +956,7 @@ class SelectionNationaleController extends Controller
             'salle_id' => ['nullable', 'integer', Rule::exists('salles', 'id')->where('ligue_id', $selection->ligue_id)],
             'club' => ['nullable', 'string', 'max:150'],
             'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
+            'date_obtention_grade' => ['nullable', 'date', 'before_or_equal:today'],
             'numero_licence' => ['nullable', 'string', 'max:50'],
             'telephone' => ['nullable', 'string', 'max:40'],
             'statut' => ['required', Rule::in(['titulaire', 'remplacant'])],

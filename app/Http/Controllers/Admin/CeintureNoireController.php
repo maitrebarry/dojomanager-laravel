@@ -93,7 +93,7 @@ class CeintureNoireController extends Controller
             ->get()
             ->map(function ($m) use ($allDisciples) {
                 // Déjà enregistré comme disciple (athlète) : à fusionner plutôt qu'à garder en double.
-                $match = CeintureNoirePersonne::matchDisciple($allDisciples, DiscipleDuplicates::nameKey($m->prenom, $m->nom), $m->date_naissance);
+                $match = CeintureNoirePersonne::matchDisciple($allDisciples, DiscipleDuplicates::nameKey($m->prenom, $m->nom), $m->date_naissance, $m->telephone, $m->salle_id);
 
                 return (object) [
                     'origine' => 'MANUELLE',
@@ -272,7 +272,7 @@ class CeintureNoireController extends Controller
         $this->guardScope($ceintures_noire);
         $data = $request->validate(['disciple_id' => ['required', 'integer']]);
         $disciple = Disciple::active()->visibleTo($request->user())->findOrFail($data['disciple_id']);
-        if (!CeintureNoirePersonne::isSamePerson($disciple, DiscipleDuplicates::nameKey($ceintures_noire->prenom, $ceintures_noire->nom), $ceintures_noire->date_naissance)) {
+        if (!CeintureNoirePersonne::isSameAsManuelle($disciple, $ceintures_noire)) {
             return back()->with('error', __('messages.ceintures_noires.merge_not_same'));
         }
 

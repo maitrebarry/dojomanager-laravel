@@ -456,12 +456,9 @@ class LicenceController extends Controller
         $byName = $this->registerCache[$ligue->id] ??= CeintureNoireManuelle::whereNull('archived_at')
             ->where(fn ($q) => $q->where('ligue_id', $ligue->id)->orWhereHas('salle', fn ($s) => $s->where('ligue_id', $ligue->id)))
             ->get()->groupBy(fn ($m) => \App\Support\DiscipleDuplicates::nameKey($m->prenom, $m->nom));
-        $digits = fn ($t) => preg_replace('/\D+/', '', (string) $t);
 
-        return ($byName[\App\Support\DiscipleDuplicates::nameKey($d->prenom, $d->nom)] ?? collect())->first(fn ($m) =>
-            ($digits($m->telephone) !== '' && $digits($m->telephone) === $digits($d->telephone))
-            || ($m->date_naissance && $d->date_naissance && $m->date_naissance->isSameDay($d->date_naissance))
-            || ($m->grade_id && (int) $m->grade_id === (int) $d->grade_id));
+        return ($byName[\App\Support\DiscipleDuplicates::nameKey($d->prenom, $d->nom)] ?? collect())
+            ->first(fn ($m) => \App\Support\CeintureNoirePersonne::isSameAsManuelle($d, $m));
     }
 
     /** Grades de la fédération (KEUP ou DAN), par niveau croissant, lus une fois par requête. */

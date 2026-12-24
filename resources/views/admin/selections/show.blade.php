@@ -294,6 +294,8 @@
                                     @php
                                         $editData = $a->only(['disciple_id', 'epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations']);
                                         $editData['date_naissance'] = $a->date_naissance?->toDateString();
+                                        // Date du grade : celle de la sélection, sinon celle de la fiche d'origine.
+                                        $editData['date_obtention_grade'] = ($a->date_obtention_grade ?? $a->disciple?->date_obtention_grade ?? $a->ceintureNoire?->date_obtention_grade)?->toDateString();
                                         $editData['poids'] = $a->poids !== null ? (float) $a->poids : null;
                                         $editData['photo_url'] = \App\Support\SelectionFiche::photoUrl($a);
                                         $miss = $missAthletes[$a->id] ?? [];
@@ -519,6 +521,7 @@
                             @foreach($grades as $g)<option value="{{ $g->id }}">{{ $g->nom_grade }}</option>@endforeach
                         </select>
                     </div>
+                    <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'date_obtention_grade') }}</label><input type="date" name="date_obtention_grade" class="form-control form-control-sm" max="{{ now()->toDateString() }}"></div>
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'numero_licence') }}</label><input type="text" name="numero_licence" class="form-control form-control-sm" maxlength="50"></div>
                     <div class="col-md-4"><label class="form-label small mb-1">{{ __($L . 'telephone') }}</label><input type="text" name="telephone" class="form-control form-control-sm" maxlength="40"></div>
                     <div class="col-md-4">
@@ -696,7 +699,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var native = form.querySelector('input[name="date_naissance"]');
     var pickerBox = document.getElementById('pickerBox'), search = document.getElementById('pickerSearch'), list = document.getElementById('pickerList');
     var FORMS = @json($forms);
-    var fields = ['epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'numero_licence', 'telephone', 'statut', 'observations'];
+    var fields = ['epreuve', 'forme_type', 'equipe', 'prenom', 'nom', 'sexe', 'lieu_naissance', 'poids', 'groupe', 'categorie', 'salle_id', 'club', 'grade_id', 'date_obtention_grade', 'numero_licence', 'telephone', 'statut', 'observations'];
 
     function setDate(v) { native.value = v || ''; native.dispatchEvent(new Event('input', { bubbles: true })); }
     function fill(data) {

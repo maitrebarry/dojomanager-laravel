@@ -77,6 +77,36 @@ class CeintureNoireMaitreTest extends TestCase
         $this->assertSame(1, substr_count($page->getContent(), '<span class="fw-semibold">Bakary KONATE</span>'));
     }
 
+    public function test_same_name_in_same_salle_is_a_duplicate_despite_another_birth_date(): void
+    {
+        // Disciple né « en 2009 » (date approximative), saisi au registre avec une autre date :
+        // même nom, même salle et même grade → même personne.
+        $disciple = Disciple::create(['prenom' => 'Mohamed bassirou', 'nom' => 'COULIBALY', 'date_naissance' => '2009-01-01',
+            'date_inscription' => now()->toDateString(), 'salle_id' => $this->salle->id, 'grade_id' => $this->dan->id, 'nmle' => 'SEG-0126']);
+        $manuelle = CeintureNoireManuelle::create(['prenom' => 'Mohamed Bassirou', 'nom' => 'COULIBALY', 'date_naissance' => '2005-07-14',
+            'telephone' => '98155165', 'adresse' => 'Bagadadji', 'salle_id' => $this->salle->id,
+            'grade_id' => $this->dan->id, 'date_obtention_grade' => '2025-12-13', 'federation_id' => $this->federation->id, 'ligue_id' => $this->ligue->id]);
+        // Homonyme d'une autre salle, né ailleurs : pas un doublon.
+        $other = Salle::create(['nom' => 'Autre club', 'ligue_id' => $this->ligue->id, 'active' => true]);
+        $homonyme = CeintureNoireManuelle::create(['prenom' => 'Mohamed Bassirou', 'nom' => 'COULIBALY', 'date_naissance' => '1980-03-03',
+            'salle_id' => $other->id, 'grade_id' => $this->dan->id, 'date_obtention_grade' => '2010-01-01', 'federation_id' => $this->federation->id, 'ligue_id' => $this->ligue->id]);
+
+        $this->actingAs($this->ligueUser)->get(route('admin.ceintures-noires.index'))
+            ->assertOk()->assertSee('Déjà enregistré comme disciple', false);
+
+        $this->actingAs($this->ligueUser)->post(route('admin.ceintures-noires.merge', $homonyme), ['disciple_id' => $disciple->id])
+            ->assertSessionHas('error');
+        $this->actingAs($this->ligueUser)->post(route('admin.ceintures-noires.merge', $manuelle), ['disciple_id' => $disciple->id])
+            ->assertSessionHas('success');
+
+        $disciple->refresh();
+        $this->assertSame('2025-12-13', $disciple->date_obtention_grade->toDateString()); // même grade : sa date reprise
+        $this->assertSame('98155165', $disciple->telephone);
+        $this->assertSame('Bagadadji', $disciple->adresse);
+        $this->assertNotNull($manuelle->fresh()->archived_at);
+        $this->assertNull($homonyme->fresh()->archived_at);
+    }
+
     public function test_athlete_black_belt_becomes_maitre_of_a_new_salle_under_a_salle_mere(): void
     {
         $disciple = $this->athlete($this->dan);
