@@ -363,6 +363,14 @@ class LicenceController extends Controller
         $federation = $ligue?->federation;
 
         [$birthDate, $birthPlace] = $this->splitBirth($d->date_naissance, $d->date_lieu_naissance);
+        // Même personne saisie aussi dans le registre des ceintures noires : ce qui manque sur la
+        // fiche (lieu de naissance, domicile, date d'obtention du grade) est repris du registre.
+        $twin = $this->registerTwin($d, $ligue);
+        if ($birthPlace === '' && $twin) {
+            $birthPlace = $this->splitBirth(null, $twin->date_lieu_naissance)[1] ?: trim((string) $twin->date_lieu_naissance);
+        }
+        $gradeDate = $d->date_obtention_grade
+            ?? ($twin && (int) $twin->grade_id === (int) $d->grade_id ? $twin->date_obtention_grade : null);
 
         // Signature à apposer selon le type de licence :
         //   planche (salle)     → signature du maître de la salle
@@ -380,7 +388,7 @@ class LicenceController extends Controller
             'gender' => $d->sexe === 'F' ? 'Féminin' : ($d->sexe === 'M' ? 'Masculin' : ''),
             'birth_date' => $birthDate,
             'birth_place' => $birthPlace,
-            'adresse' => $d->adresse ?? '',
+            'adresse' => $d->adresse ?: ($twin?->adresse ?? ''),
             'reference' => $d->nmle ?: ('REF-' . $d->id),
             'grade' => $d->grade?->nom_grade ?? '',
             'phone' => $d->telephone ?? '',
@@ -400,7 +408,7 @@ class LicenceController extends Controller
             'signer' => $meta['signer'],
             'signer_name' => $signerName,
             'signer_grade' => $signerGrade,
-            'grade_rows' => $this->gradeRows($d, $federation, $this->danFor($role, $d->grade), null, ImageCarte::fromDataUri($signature?->signature_data), $signerName, $signerGrade),
+            'grade_rows' => $this->gradeRows($d, $federation, $this->danFor($role, $d->grade), $gradeDate?->format('d/m/Y'), ImageCarte::fromDataUri($signature?->signature_data), $signerName, $signerGrade),
         ] + $this->gradeKind($this->danFor($role, $d->grade)), $role, $ligue, $this->gradeRank($d->grade, $federation, $role));
     }
 
@@ -431,6 +439,29 @@ class LicenceController extends Controller
                 'signer_grade' => $entry ? $signerGrade : '',
             ];
         })->all();
+    }
+
+    /** Registre des ceintures noires de chaque ligue, par nom, lu une fois par requête. */
+    private array $registerCache = [];
+
+    /**
+     * La même personne dans le registre des ceintures noires de la ligue : même nom, et même
+     * téléphone, même date de naissance ou même grade (un nom seul ne suffit pas).
+     */
+    private function registerTwin(Disciple $d, $ligue): ?CeintureNoireManuelle
+    {
+        if (! $ligue) {
+            return null;
+        }
+        $byName = $this->registerCache[$ligue->id] ??= CeintureNoireManuelle::whereNull('archived_at')
+            ->where(fn ($q) => $q->where('ligue_id', $ligue->id)->orWhereHas('salle', fn ($s) => $s->where('ligue_id', $ligue->id)))
+            ->get()->groupBy(fn ($m) => \App\Support\DiscipleDuplicates::nameKey($m->prenom, $m->nom));
+        $digits = fn ($t) => preg_replace('/\D+/', '', (string) $t);
+
+        return ($byName[\App\Support\DiscipleDuplicates::nameKey($d->prenom, $d->nom)] ?? collect())->first(fn ($m) =>
+            ($digits($m->telephone) !== '' && $digits($m->telephone) === $digits($d->telephone))
+            || ($m->date_naissance && $d->date_naissance && $m->date_naissance->isSameDay($d->date_naissance))
+            || ($m->grade_id && (int) $m->grade_id === (int) $d->grade_id));
     }
 
     /** Grades de la fédération (KEUP ou DAN), par niveau croissant, lus une fois par requête. */

@@ -107,7 +107,8 @@ class SelectionFiche
         if ($d = $p->disciple) {
             $map = ['sexe' => 'sexe', 'telephone' => 'telephone', 'grade_id' => 'grade_id'];
             if ($p instanceof SelectionAthlete) {
-                $map += ['date_naissance' => 'date_naissance'];
+                // Le lieu de naissance va sur la fiche : c'est lui que la carte de licence imprime.
+                $map += ['date_naissance' => 'date_naissance', 'date_lieu_naissance' => 'lieu_naissance'];
                 // Né « vers » le 1er janvier (seule l'année connue) : la vraie date la remplace.
                 if ($p->date_naissance && $d->date_naissance && $d->date_naissance->format('m-d') === '01-01' && $p->date_naissance->format('m-d') !== '01-01') {
                     $d->date_naissance = $p->date_naissance;
@@ -119,11 +120,11 @@ class SelectionFiche
             }
             $fill($d, $map);
         } elseif ($p instanceof SelectionAthlete && ($cn = $p->ceintureNoire)) {
-            $fill($cn, ['sexe' => 'sexe', 'telephone' => 'telephone', 'date_naissance' => 'date_naissance']);
+            $fill($cn, ['sexe' => 'sexe', 'telephone' => 'telephone', 'date_naissance' => 'date_naissance', 'date_lieu_naissance' => 'lieu_naissance']);
         } elseif ($u = $p->user) {
             $map = ['phone' => 'telephone', 'grade_id' => 'grade_id'];
             if ($p instanceof SelectionAthlete) {
-                $map += ['date_naissance' => 'date_naissance'];
+                $map += ['date_naissance' => 'date_naissance', 'date_lieu_naissance' => 'lieu_naissance'];
             }
             $fill($u, $map);
         }

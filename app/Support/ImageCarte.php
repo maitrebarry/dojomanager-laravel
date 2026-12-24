@@ -84,7 +84,8 @@ class ImageCarte
             return $original;
         }
 
-        $key = 'cache/cartes/' . sha1($bytes) . '-' . $max;
+        $trim = $max === self::SIGNATURE; // signatures et cachets : recadrés sur le tracé
+        $key = 'cache/cartes/' . sha1($bytes) . '-' . $max . ($trim ? '-t' : '');
         $cache = Storage::disk('local');
         foreach (['jpg' => 'image/jpeg', 'png' => 'image/png'] as $ext => $type) {
             if ($cache->exists($key . '.' . $ext)) {
@@ -101,7 +102,7 @@ class ImageCarte
         $w = imagesx($img);
         $h = imagesy($img);
         $scale = min(1, $max / max($w, $h));
-        if ($scale >= 1 && strlen($bytes) <= self::SMALL) {
+        if ($scale >= 1 && strlen($bytes) <= self::SMALL && ! $trim) {
             return $original;
         }
 
@@ -116,12 +117,15 @@ class ImageCarte
             imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127));
         }
         imagecopyresampled($out, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        if ($trim) {
+            $out = self::trim($out, $alpha);
+        }
 
         ob_start();
         $alpha ? imagepng($out, null, 9) : imagejpeg($out, null, 85);
         $small = (string) ob_get_clean();
 
-        if ($small === '' || strlen($small) >= strlen($bytes)) {
+        if ($small === '' || (! $trim && strlen($small) >= strlen($bytes))) {
             return $original;
         }
 
@@ -132,6 +136,49 @@ class ImageCarte
         }
 
         return 'data:' . ($alpha ? 'image/png' : 'image/jpeg') . ';base64,' . base64_encode($small);
+    }
+
+    /**
+     * Recadre une signature ou un cachet sur son tracé : une image téléversée avec de grandes
+     * marges vides devenait minuscule dans une petite case (signature du DTN sur le verso).
+     * Pixel « vide » : transparent, ou presque blanc pour une image sans transparence.
+     */
+    private static function trim(\GdImage $img, bool $alpha): \GdImage
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $minX = $w; $minY = $h; $maxX = -1; $maxY = -1;
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $c = imagecolorat($img, $x, $y);
+                $a = ($c >> 24) & 0x7F;
+                $lum = ((($c >> 16) & 0xFF) + (($c >> 8) & 0xFF) + ($c & 0xFF)) / 3;
+                if (($alpha && $a > 100) || $lum > 215) {
+                    continue;
+                }
+                $minX = min($minX, $x); $maxX = max($maxX, $x);
+                $minY = min($minY, $y); $maxY = max($maxY, $y);
+            }
+        }
+        if ($maxX < 0) {
+            return $img; // rien de tracé : l'image reste telle quelle
+        }
+        $pad = 2;
+        $minX = max(0, $minX - $pad); $minY = max(0, $minY - $pad);
+        $cw = min($w, $maxX + $pad + 1) - $minX;
+        $ch = min($h, $maxY + $pad + 1) - $minY;
+        if ($cw >= $w - 2 && $ch >= $h - 2) {
+            return $img;
+        }
+        $out = imagecreatetruecolor($cw, $ch);
+        if ($alpha) {
+            imagealphablending($out, false);
+            imagesavealpha($out, true);
+            imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127));
+        }
+        imagecopy($out, $img, 0, 0, $minX, $minY, $cw, $ch);
+
+        return $out;
     }
 
     /** Redresse une photo de téléphone selon son orientation EXIF (perdue au redimensionnement). */
